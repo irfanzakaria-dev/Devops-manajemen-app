@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/database/db_helper.dart';
 import '../../../core/services/notification_service.dart';
 import '../models/reminder_item.dart';
 
@@ -12,38 +13,8 @@ class RemindersScreen extends StatefulWidget {
 }
 
 class _RemindersScreenState extends State<RemindersScreen> {
-  final List<ReminderItem> _reminders = [
-    ReminderItem(
-      id: 101,
-      title: 'Daily Standup Meeting Tim IT',
-      description: 'Sinkronisasi progres harian antar Developer, QA, dan Lead.',
-      hour: 9,
-      minute: 0,
-      isEnabled: true,
-      category: 'Standup',
-      daysSummary: 'Senin - Jumat',
-    ),
-    ReminderItem(
-      id: 102,
-      title: 'Jadwal Pengujian & Verifikasi QA',
-      description: 'Memeriksa build staging dan menandatangani sign-off rilis.',
-      hour: 15,
-      minute: 30,
-      isEnabled: true,
-      category: 'Pengujian QA',
-      daysSummary: 'Senin - Jumat',
-    ),
-    ReminderItem(
-      id: 103,
-      title: 'Pengingat Isi Catatan Kerja Harian',
-      description: 'Perbarui tugas koding hari ini ke dalam database SQLite.',
-      hour: 17,
-      minute: 0,
-      isEnabled: true,
-      category: 'Catatan Kerja',
-      daysSummary: 'Senin - Jumat',
-    ),
-  ];
+  List<ReminderItem> _reminders = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -54,6 +25,12 @@ class _RemindersScreenState extends State<RemindersScreen> {
   Future<void> _initAlarms() async {
     await NotificationService.instance.init();
     await NotificationService.instance.requestPermissions();
+    final items = await DatabaseHelper.instance.getReminders();
+    if (!mounted) return;
+    setState(() {
+      _reminders = items;
+      _isLoading = false;
+    });
     _rescheduleAllActiveAlarms();
   }
 
@@ -124,6 +101,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
         reminder.hour = picked.hour;
         reminder.minute = picked.minute;
       });
+      await DatabaseHelper.instance.upsertReminder(reminder);
 
       if (reminder.isEnabled) {
         await NotificationService.instance.scheduleDailyAlarm(
@@ -152,6 +130,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
     setState(() {
       reminder.isEnabled = value;
     });
+    await DatabaseHelper.instance.upsertReminder(reminder);
 
     if (value) {
       await NotificationService.instance.scheduleDailyAlarm(
@@ -172,6 +151,15 @@ class _RemindersScreenState extends State<RemindersScreen> {
         SnackBar(content: Text('Alarm "${reminder.title}" dinonaktifkan.')),
       );
     }
+  }
+
+  Future<void> _deleteReminder(ReminderItem reminder) async {
+    await NotificationService.instance.cancelAlarm(reminder.id);
+    await DatabaseHelper.instance.deleteReminder(reminder.id);
+    if (!mounted) return;
+    setState(() {
+      _reminders.removeWhere((r) => r.id == reminder.id);
+    });
   }
 
   void _showAddReminderDialog() {
@@ -234,10 +222,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -247,15 +231,9 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       decoration: InputDecoration(
                         labelText: 'Keterangan Agenda',
                         labelStyle: TextStyle(color: AppTheme.textSubtle(modalContext)),
-                        hintText: 'Tuliskan deskripsi pengingat...',
-                        hintStyle: TextStyle(color: AppTheme.textMutedColor(modalContext)),
                         filled: true,
                         fillColor: AppTheme.surfaceElevated(modalContext),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
@@ -310,7 +288,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           foregroundColor: const Color(0xFF0A0E17),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           if (titleController.text.trim().isEmpty) return;
 
                           final newId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -326,11 +304,8 @@ class _RemindersScreenState extends State<RemindersScreen> {
                             isEnabled: true,
                           );
 
-                          setState(() {
-                            _reminders.add(newItem);
-                          });
-
-                          NotificationService.instance.scheduleDailyAlarm(
+                          await DatabaseHelper.instance.upsertReminder(newItem);
+                          await NotificationService.instance.scheduleDailyAlarm(
                             id: newItem.id,
                             title: '⏰ Pengingat Tim: ${newItem.title}',
                             body: newItem.description,
@@ -338,10 +313,14 @@ class _RemindersScreenState extends State<RemindersScreen> {
                             minute: newItem.minute,
                           );
 
-                          Navigator.pop(modalContext);
+                          if (!mounted) return;
+                          setState(() {
+                            _reminders.add(newItem);
+                          });
+                          if (modalContext.mounted) Navigator.pop(modalContext);
                         },
                         child: Text(
-                          'Pasang Alarm & Jadwalkan',
+                          'Pasang Alarm & Simpan ke SQLite',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13),
                         ),
                       ),
@@ -373,215 +352,216 @@ class _RemindersScreenState extends State<RemindersScreen> {
         ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          children: [
-            // Banner Status Scheduler & Tombol Uji Notifikasi
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.surface(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppTheme.primaryMint.withValues(alpha: 0.3)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator(color: AppTheme.primaryMint))
+            : ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryMint.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.alarm_on_rounded, color: AppTheme.primaryMint, size: 20),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.primaryMint.withValues(alpha: 0.3)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              'Scheduler & Alarm Aktif',
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.text(context),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryMint.withValues(alpha: 0.15),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.alarm_on_rounded, color: AppTheme.primaryMint, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Scheduler & Alarm Aktif',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.text(context),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$activeCount jadwal alarm harian tersimpan di SQLite',
+                                    style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              '$activeCount jadwal alarm harian berulang diatur',
-                              style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
-                            ),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        Divider(color: AppTheme.border(context), height: 1),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _testImmediateNotification,
+                            icon: const Icon(Icons.notifications_active_rounded, size: 16, color: AppTheme.primaryMint),
+                            label: Text(
+                              'Uji Notifikasi Pop-Up Sekarang',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryMint,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: AppTheme.primaryMint.withValues(alpha: 0.5)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Container(width: 4, height: 14, color: AppTheme.primaryMint),
+                      const SizedBox(width: 8),
+                      Text(
+                        'DAFTAR ALARM & JADWAL HARIAN',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: AppTheme.textSubtle(context),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Divider(color: AppTheme.border(context), height: 1),
-                  const SizedBox(height: 10),
-                  // Tombol Coba Notifikasi Langsung (Untuk Pembuktian Tugas)
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _testImmediateNotification,
-                      icon: const Icon(Icons.notifications_active_rounded, size: 16, color: AppTheme.primaryMint),
-                      label: Text(
-                        'Uji Notifikasi Pop-Up Sekarang',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.primaryMint,
+                  ..._reminders.map((reminder) {
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface(context),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: reminder.isEnabled
+                              ? AppTheme.primaryMint.withValues(alpha: 0.4)
+                              : AppTheme.border(context),
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppTheme.primaryMint.withValues(alpha: 0.5)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            // Judul List Alarm
-            Row(
-              children: [
-                Container(width: 4, height: 14, color: AppTheme.primaryMint),
-                const SizedBox(width: 8),
-                Text(
-                  'DAFTAR ALARM & JADWAL HARIAN',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: AppTheme.textSubtle(context),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Item List Pengingat
-            ..._reminders.map((reminder) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.surface(context),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: reminder.isEnabled
-                        ? AppTheme.primaryMint.withValues(alpha: 0.4)
-                        : AppTheme.border(context),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Jam Alarm (Bisa diklik untuk mengubah jam)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => _pickTime(reminder),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: reminder.isEnabled
-                                  ? AppTheme.primaryMint.withValues(alpha: 0.15)
-                                  : AppTheme.surfaceElevated(context),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: reminder.isEnabled
-                                    ? AppTheme.primaryMint
-                                    : AppTheme.border(context),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.access_time_filled_rounded,
-                                  size: 14,
-                                  color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  reminder.formattedTime,
-                                  style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => _pickTime(reminder),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: reminder.isEnabled
+                                        ? AppTheme.primaryMint.withValues(alpha: 0.15)
+                                        : AppTheme.surfaceElevated(context),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: reminder.isEnabled
+                                          ? AppTheme.primaryMint
+                                          : AppTheme.border(context),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.access_time_filled_rounded,
+                                        size: 14,
+                                        color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        reminder.formattedTime,
+                                        style: GoogleFonts.jetBrainsMono(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
+                              ),
+                              const Spacer(),
+                              IconButton(
+                                tooltip: 'Hapus Alarm',
+                                icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.textMutedColor(context)),
+                                onPressed: () => _deleteReminder(reminder),
+                              ),
+                              Transform.scale(
+                                scale: 0.85,
+                                child: Switch(
+                                  value: reminder.isEnabled,
+                                  activeThumbColor: AppTheme.primaryMint,
+                                  activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
+                                  inactiveThumbColor: AppTheme.textMutedColor(context),
+                                  inactiveTrackColor: AppTheme.surfaceElevated(context),
+                                  onChanged: (val) => _toggleReminder(reminder, val),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            reminder.title,
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: reminder.isEnabled ? AppTheme.text(context) : AppTheme.textMutedColor(context),
                             ),
                           ),
-                        ),
-                        const Spacer(),
-                        // Switch On / Off
-                        Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: reminder.isEnabled,
-                            activeThumbColor: AppTheme.primaryMint,
-                            activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
-                            inactiveThumbColor: AppTheme.textMutedColor(context),
-                            inactiveTrackColor: AppTheme.surfaceElevated(context),
-                            onChanged: (val) => _toggleReminder(reminder, val),
+                          const SizedBox(height: 4),
+                          Text(
+                            reminder.description,
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              color: AppTheme.textSubtle(context),
+                              height: 1.3,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      reminder.title,
-                      style: GoogleFonts.inter(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: reminder.isEnabled ? AppTheme.text(context) : AppTheme.textMutedColor(context),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surfaceElevated(context),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  reminder.category,
+                                  style: GoogleFonts.inter(fontSize: 10, color: AppTheme.textSubtle(context)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '📅 ${reminder.daysSummary}',
+                                style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMutedColor(context)),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      reminder.description,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: AppTheme.textSubtle(context),
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.surfaceElevated(context),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            reminder.category,
-                            style: GoogleFonts.inter(fontSize: 10, color: AppTheme.textSubtle(context)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '📅 ${reminder.daysSummary}',
-                          style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMutedColor(context)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }),
-            const SizedBox(height: 60),
-          ],
-        ),
+                    );
+                  }),
+                  const SizedBox(height: 60),
+                ],
+              ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddReminderDialog,

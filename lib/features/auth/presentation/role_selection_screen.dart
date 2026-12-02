@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/online_sync_service.dart';
 import '../models/user_session.dart';
 import '../../home/presentation/role_dashboard_preview.dart';
 
@@ -14,6 +15,7 @@ class RoleSelectionScreen extends StatefulWidget {
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   UserRole _selectedRole = UserRole.developer;
+  bool _isEntering = false;
 
   @override
   void initState() {
@@ -21,7 +23,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     _selectedRole = UserSession.instance.role;
   }
 
-  void _confirmRole() async {
+  Future<void> _confirmRole() async {
+    setState(() => _isEntering = true);
+
     if (widget.isDirectDemo) {
       await UserSession.instance.signIn(
         username: _selectedRole == UserRole.lead
@@ -30,38 +34,44 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 ? 'sarahchen'
                 : 'rakapratama',
         displayName: _selectedRole == UserRole.lead
-            ? 'Alex Morgan (Lead)'
+            ? 'Alex Morgan'
             : _selectedRole == UserRole.developer
-                ? 'Sarah Chen (Developer)'
-                : 'Raka Pratama (QA)',
+                ? 'Sarah Chen'
+                : 'Raka Pratama',
         role: _selectedRole,
+        isDemo: true,
       );
+      await UserSession.instance.setWorkspaceAndRepos('acme-platform', ['devops-api', 'mobile-client']);
     } else {
       await UserSession.instance.setRole(_selectedRole);
     }
 
-    if (mounted) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const RoleDashboardPreview(),
-        ),
-        (route) => false,
-      );
-    }
+    // Daftarkan anggota & sinkronkan workspace ke Supabase (jika terkonfigurasi)
+    await OnlineSyncService.instance.syncAll();
+
+    if (!mounted) return;
+    setState(() => _isEntering = false);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const RoleDashboardPreview(),
+      ),
+      (route) => false,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgDark,
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
+        backgroundColor: AppTheme.bg(context),
         title: Text(
-          widget.isDirectDemo ? 'Demo Role Selection' : 'Select Team Role',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+          widget.isDirectDemo ? 'Demo Pemilihan Peran' : 'Pilih Peran Tim',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppTheme.text(context)),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: AppTheme.text(context)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -75,7 +85,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'WORKSPACE ACCESS',
+                      'AKSES WORKSPACE',
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -85,80 +95,79 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Choose Your DevOps Role',
+                      'Pilih Peran DevOps Anda',
                       style: GoogleFonts.inter(
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
+                        color: AppTheme.text(context),
                       ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Each role provides customized views for monitoring, task notes, and release gates.',
+                      'Peran Anda akan tersinkron ke tim pada workspace yang sama untuk alur estafet tugas & rilis.',
                       style: GoogleFonts.inter(
                         fontSize: 13,
-                        color: AppTheme.textSecondary,
+                        color: AppTheme.textSubtle(context),
                         height: 1.4,
                       ),
                     ),
                     const SizedBox(height: 24),
-                    // Lead Role Card
                     _buildRoleCard(
+                      context,
                       role: UserRole.lead,
                       title: 'Lead / Engineering Manager',
                       badge: 'LEAD',
                       badgeColor: AppTheme.roleLead,
                       icon: Icons.shield_rounded,
                       permissions: [
-                        'Review & approve production deployment requests',
-                        'SEV-1 Critical incident escalation & rollback',
-                        'Team workload & On-Call schedule overview',
+                        'Meninjau & menyetujui pengajuan rilis ke produksi',
+                        'Memantau anggota tim online & progres tugas',
+                        'Mengelola persetujuan akhir estafet kerja',
                       ],
                     ),
                     const SizedBox(height: 14),
-                    // Developer Role Card
                     _buildRoleCard(
+                      context,
                       role: UserRole.developer,
                       title: 'Software Developer',
                       badge: 'DEVELOPER',
                       badgeColor: AppTheme.roleDeveloper,
                       icon: Icons.code_rounded,
                       permissions: [
-                        'Monitor personal push history & PR status',
-                        'Submit production deployment requests',
-                        'Local work logs & incident action notes (SQLite)',
+                        'Memantau riwayat commit GitHub repositori pilihan',
+                        'Mengajukan rilis baru ke QA Engineer',
+                        'Mencatat log tugas & sinkronisasi SQLite + Cloud',
                       ],
                     ),
                     const SizedBox(height: 14),
-                    // QA Engineer Role Card
                     _buildRoleCard(
+                      context,
                       role: UserRole.qa,
                       title: 'QA / Test Engineer',
                       badge: 'QA ENGINEER',
                       badgeColor: AppTheme.roleQA,
                       icon: Icons.fact_check_rounded,
                       permissions: [
-                        'Verify staging test runs & flaky test tracking',
-                        'Approve or block release sign-off (Gate)',
-                        'Link bug reports and QA test checklists',
+                        'Memverifikasi pengajuan rilis dari Developer',
+                        'Meloloskan uji QA atau mengembalikan catatan bug',
+                        'Memvalidasi catatan kerja yang siap diuji',
                       ],
                     ),
                   ],
                 ),
               ),
             ),
-            // Bottom Action
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: AppTheme.bgSurface,
-                border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
+              decoration: BoxDecoration(
+                color: AppTheme.surface(context),
+                border: Border(top: BorderSide(color: AppTheme.border(context))),
               ),
               child: SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _confirmRole,
+                  onPressed: _isEntering ? null : _confirmRole,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryMint,
                     foregroundColor: const Color(0xFF0A0E17),
@@ -167,13 +176,19 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Text(
-                    'Enter Workspace as ${_selectedRole.title} →',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  child: _isEntering
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF0A0E17)),
+                        )
+                      : Text(
+                          'Masuk Workspace sebagai ${_selectedRole.title} →',
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -183,7 +198,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     );
   }
 
-  Widget _buildRoleCard({
+  Widget _buildRoleCard(
+    BuildContext context, {
     required UserRole role,
     required String title,
     required String badge,
@@ -194,17 +210,15 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     final isSelected = _selectedRole == role;
 
     return GestureDetector(
-      onTap: () {
-        setState(() => _selectedRole = role);
-      },
+      onTap: () => setState(() => _selectedRole = role),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.bgSurfaceElevated : AppTheme.bgSurface,
+          color: isSelected ? AppTheme.surfaceElevated(context) : AppTheme.surface(context),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? badgeColor : AppTheme.borderSubtle,
+            color: isSelected ? badgeColor : AppTheme.border(context),
             width: isSelected ? 2.0 : 1.0,
           ),
           boxShadow: isSelected
@@ -256,7 +270,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         style: GoogleFonts.inter(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPrimary,
+                          color: AppTheme.text(context),
                         ),
                       ),
                     ],
@@ -264,13 +278,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 ),
                 Icon(
                   isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  color: isSelected ? badgeColor : AppTheme.textMuted,
+                  color: isSelected ? badgeColor : AppTheme.textMutedColor(context),
                   size: 22,
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            const Divider(color: AppTheme.borderSubtle, height: 1),
+            Divider(color: AppTheme.border(context), height: 1),
             const SizedBox(height: 12),
             ...permissions.map(
               (p) => Padding(
@@ -285,7 +299,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         p,
                         style: GoogleFonts.inter(
                           fontSize: 12,
-                          color: AppTheme.textSecondary,
+                          color: AppTheme.textSubtle(context),
                           height: 1.3,
                         ),
                       ),

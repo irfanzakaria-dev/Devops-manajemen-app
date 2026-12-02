@@ -1,30 +1,67 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:devops_management/main.dart';
+import 'package:devops_management/features/work_notes/models/work_note.dart';
+import 'package:devops_management/features/releases/models/release_request.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('DevOpsManagementApp renders WelcomeScreen when unauthenticated', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(const DevOpsManagementApp());
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('DEVOPS MANAGEMENT'), findsOneWidget);
+    expect(find.text('Masuk dengan GitHub Token'), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('WorkNote Supabase & SQLite serialization works correctly', () {
+    final now = '2026-12-02T10:00:00Z';
+    final note = WorkNote(
+      workspace: 'acme-platform',
+      title: 'Implement Supabase sync',
+      description: '2-way sync',
+      category: 'DevOps & Server',
+      assignedRole: 'developer',
+      authorName: 'Sarah Chen',
+      status: 'in_progress',
+      priority: 'Kritis',
+      gitBranch: 'feature/supabase',
+      createdAt: now,
+    );
+
+    final supabaseJson = note.toSupabaseJson();
+    expect(supabaseJson['workspace'], 'acme-platform');
+    expect(supabaseJson['is_deleted'], false);
+
+    final parsed = WorkNote.fromSupabaseJson({
+      ...supabaseJson,
+      'id': 'uuid-1234',
+    });
+    expect(parsed.remoteId, 'uuid-1234');
+    expect(parsed.isSynced, true);
+  });
+
+  test('ReleaseRequest Supabase serialization works correctly', () {
+    final now = '2026-12-02T10:00:00Z';
+    final rel = ReleaseRequest(
+      workspace: 'acme-platform',
+      repoName: 'mobile-client',
+      versionTag: 'v1.2.0',
+      title: 'Release Sync',
+      description: 'Ready for QA',
+      submittedBy: 'Sarah Chen',
+      createdAt: now,
+    );
+
+    final json = rel.toSupabaseJson();
+    expect(json['status'], 'pending_qa');
+
+    final parsed = ReleaseRequest.fromSupabaseJson({
+      ...json,
+      'id': 'rel-uuid-999',
+    });
+    expect(parsed.remoteId, 'rel-uuid-999');
+    expect(parsed.versionTag, 'v1.2.0');
   });
 }

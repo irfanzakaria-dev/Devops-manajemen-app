@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/config/supabase_config.dart';
 import '../../../core/services/settings_service.dart';
 import '../../../core/services/online_sync_service.dart';
 import '../../../core/services/background_task_service.dart';
@@ -22,7 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final settings = SettingsService.instance;
 
     return AnimatedBuilder(
-      animation: settings,
+      animation: Listenable.merge([settings, SupabaseConfig.instance, OnlineSyncService.instance]),
       builder: (context, _) {
         return Scaffold(
           backgroundColor: AppTheme.bg(context),
@@ -45,27 +46,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _buildProfileCard(context, session),
                 const SizedBox(height: 20),
 
-                // 2. Tampilan Tema
+                // 2. Backend Cloud (Supabase)
+                _buildSectionHeader(context, 'BACKEND CLOUD (SUPABASE POSTGRESQL)'),
+                _buildSupabaseCard(context),
+                const SizedBox(height: 20),
+
+                // 3. Tampilan Tema
                 _buildSectionHeader(context, 'TAMPILAN & TEMA'),
                 _buildThemeCard(context, settings),
                 const SizedBox(height: 20),
 
-                // 3. Notifikasi & Alarm
+                // 4. Notifikasi & Alarm
                 _buildSectionHeader(context, 'PREFERENSI NOTIFIKASI & ALARM'),
                 _buildNotificationPrefsCard(context, settings),
                 const SizedBox(height: 20),
 
-                // 4. Sinkronisasi & Background Task
+                // 5. Sinkronisasi & Background Task
                 _buildSectionHeader(context, 'SINKRONISASI & BACKGROUND TASK'),
                 _buildSyncPrefsCard(context, settings),
                 const SizedBox(height: 20),
 
-                // 5. Database SQLite Lokal
+                // 6. Database SQLite Lokal
                 _buildSectionHeader(context, 'DATABASE LOKAL SQLITE'),
                 _buildDatabaseCard(context),
                 const SizedBox(height: 20),
 
-                // 6. Tentang Aplikasi
+                // 7. Tentang Aplikasi
                 _buildSectionHeader(context, 'TENTANG APLIKASI'),
                 _buildAboutCard(context),
                 const SizedBox(height: 40),
@@ -117,24 +123,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: roleColor.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: roleColor, width: 1.5),
+              if (session.avatarUrl.isNotEmpty)
+                CircleAvatar(
+                  radius: 24,
+                  backgroundImage: NetworkImage(session.avatarUrl),
+                )
+              else
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: roleColor.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: roleColor, width: 1.5),
+                  ),
+                  child: Icon(
+                    role == UserRole.lead
+                        ? Icons.shield_rounded
+                        : role == UserRole.developer
+                            ? Icons.code_rounded
+                            : Icons.fact_check_rounded,
+                    color: roleColor,
+                    size: 24,
+                  ),
                 ),
-                child: Icon(
-                  role == UserRole.lead
-                      ? Icons.shield_rounded
-                      : role == UserRole.developer
-                          ? Icons.code_rounded
-                          : Icons.fact_check_rounded,
-                  color: roleColor,
-                  size: 24,
-                ),
-              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -157,20 +169,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: roleColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        role.label.toUpperCase(),
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: roleColor,
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: roleColor.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            role.label.toUpperCase(),
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: roleColor,
+                            ),
+                          ),
                         ),
-                      ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: (session.hasGithubToken ? AppTheme.primaryMint : AppTheme.sev2Warning)
+                                .withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            session.hasGithubToken ? 'GITHUB PAT AKTIF' : 'DEMO LOKAL',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: session.hasGithubToken ? AppTheme.primaryMint : AppTheme.sev2Warning,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -200,6 +233,226 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSupabaseCard(BuildContext context) {
+    final cfg = SupabaseConfig.instance;
+    final configured = cfg.isConfigured;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: configured ? AppTheme.primaryMint.withValues(alpha: 0.4) : AppTheme.sev2Warning.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                configured ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                color: configured ? AppTheme.primaryMint : AppTheme.sev2Warning,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  configured ? 'Supabase Cloud Terkonfigurasi' : 'Backend Belum Dihubungkan',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.text(context),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: (configured ? AppTheme.primaryMint : AppTheme.sev2Warning).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  configured ? 'Aktif ✓' : 'Wajib Diatur',
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: configured ? AppTheme.primaryMint : AppTheme.sev2Warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            configured
+                ? 'URL: ${cfg.url}'
+                : 'Masukkan Project URL & Anon Key dari supabase.com serta jalankan file supabase/schema.sql untuk sinkronisasi 2 arah antar-HP.',
+            style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context), height: 1.3),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _showSupabaseConfigDialog(context),
+              icon: const Icon(Icons.settings_ethernet_rounded, size: 16),
+              label: Text(configured ? 'Ubah / Uji Koneksi Supabase' : 'Hubungkan Supabase Sekarang'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryMint,
+                foregroundColor: const Color(0xFF0A0E17),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                textStyle: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSupabaseConfigDialog(BuildContext context) {
+    final cfg = SupabaseConfig.instance;
+    final urlCtrl = TextEditingController(text: cfg.url);
+    final keyCtrl = TextEditingController(text: cfg.anonKey);
+    bool isTesting = false;
+    String? testStatus;
+    bool testSuccess = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surface(context),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Konfigurasi Supabase Cloud',
+                  style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.text(modalCtx)),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '1. Buat proyek gratis di supabase.com\n2. Jalankan SQL dari file supabase/schema.sql di SQL Editor\n3. Salin Project URL & Anon Public Key di bawah ini.',
+                  style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(modalCtx), height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: urlCtrl,
+                  style: GoogleFonts.jetBrainsMono(color: AppTheme.text(modalCtx), fontSize: 12),
+                  decoration: InputDecoration(
+                    labelText: 'Supabase Project URL',
+                    hintText: 'https://xxxxxxxxxxxx.supabase.co',
+                    filled: true,
+                    fillColor: AppTheme.surfaceElevated(modalCtx),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: keyCtrl,
+                  maxLines: 2,
+                  style: GoogleFonts.jetBrainsMono(color: AppTheme.text(modalCtx), fontSize: 11),
+                  decoration: InputDecoration(
+                    labelText: 'Supabase Anon / Public Key',
+                    hintText: 'eyJhbGciOiJIUzI1NiIsInR5cCI6...',
+                    filled: true,
+                    fillColor: AppTheme.surfaceElevated(modalCtx),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                if (testStatus != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (testSuccess ? AppTheme.primaryMint : AppTheme.sev1Critical).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      testStatus!,
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: testSuccess ? AppTheme.primaryMint : AppTheme.sev1Critical,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isTesting
+                            ? null
+                            : () async {
+                                setModalState(() {
+                                  isTesting = true;
+                                  testStatus = null;
+                                });
+                                final res = await OnlineSyncService.instance.testSupabaseConnection(
+                                  url: urlCtrl.text,
+                                  anonKey: keyCtrl.text,
+                                );
+                                setModalState(() {
+                                  isTesting = false;
+                                  testSuccess = res.success;
+                                  testStatus = res.message;
+                                });
+                              },
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: AppTheme.border(modalCtx)),
+                          foregroundColor: AppTheme.text(modalCtx),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(isTesting ? 'Menguji...' : 'Uji Koneksi'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryMint,
+                          foregroundColor: const Color(0xFF0A0E17),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: isTesting
+                            ? null
+                            : () async {
+                                await SupabaseConfig.instance.saveCredentials(
+                                  url: urlCtrl.text,
+                                  anonKey: keyCtrl.text,
+                                );
+                                await OnlineSyncService.instance.syncAll();
+                                if (modalCtx.mounted) Navigator.pop(modalCtx);
+                              },
+                        child: const Text('Simpan & Sinkron', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -429,11 +682,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 await BackgroundTaskService.instance.triggerImmediateSync();
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     backgroundColor: AppTheme.primaryMint,
                     content: Text(
-                      'Background Task berhasil dijalankan! Notifikasi sistem dikirim.',
-                      style: TextStyle(color: Color(0xFF0A0E17), fontWeight: FontWeight.w700),
+                      OnlineSyncService.instance.lastSyncMessage,
+                      style: const TextStyle(color: Color(0xFF0A0E17), fontWeight: FontWeight.w700),
                     ),
                   ),
                 );
@@ -469,7 +722,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Icon(Icons.storage_rounded, color: AppTheme.primaryMint, size: 20),
               const SizedBox(width: 10),
               Text(
-                'devops_management.db',
+                'devops_management.db (v2)',
                 style: GoogleFonts.jetBrainsMono(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -496,7 +749,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Database lokal menyimpan seluruh catatan kerja, log komit, dan status verifikasi tugas secara offline-first.',
+            'Database lokal menyimpan catatan kerja, pengajuan rilis, dan alarm pengingat dengan mekanisme offline-first & sinkronisasi 2 arah Supabase.',
             style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context), height: 1.3),
           ),
           const SizedBox(height: 12),
@@ -546,17 +799,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Aplikasi mobile pemantauan kerja, catatan tugas harian, dan estafet rilis tim IT berbasis 3 peran (Lead, Developer, QA).',
+            'Aplikasi mobile pemantauan kerja, catatan tugas harian, dan estafet rilis tim IT berbasis 3 peran (Lead, Developer, QA) dengan GitHub API & Supabase PostgreSQL.',
             style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textSubtle(context), height: 1.3),
           ),
           const SizedBox(height: 12),
           Divider(color: AppTheme.border(context), height: 1),
           const SizedBox(height: 10),
-          _buildInfoRow(context, 'Versi Aplikasi', '1.0.0+1 (Release)'),
+          _buildInfoRow(context, 'Versi Aplikasi', '1.1.0 (Full Backend)'),
           const SizedBox(height: 6),
           _buildInfoRow(context, 'Pengembang', 'Irfan Zakaria (@irfanzakaria-dev)'),
           const SizedBox(height: 6),
-          _buildInfoRow(context, 'Lisensi', 'MIT License'),
+          _buildInfoRow(context, 'Backend', 'Supabase REST + GitHub API'),
         ],
       ),
     );
@@ -574,17 +827,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _resetSampleData(BuildContext context) async {
     final db = await DatabaseHelper.instance.database;
-    await db.delete('work_notes');
-    // Seed ulang
+    final workspace = UserSession.instance.workspace;
+    await db.delete('work_notes', where: 'workspace = ?', whereArgs: [workspace]);
     final sampleNotes = [
-      'Membuat Form Login & Validasi Token',
+      'Membuat Form Login & Validasi Token GitHub',
       'Integrasi Database SQLite Lokal (Offline-First)',
-      'Uji Coba Pengujian Fitur Offline Mode',
-      'Persetujuan Rilis Aplikasi Versi v1.2',
+      'Uji Coba Pengujian Fitur Offline & Online Sync',
+      'Persetujuan Rilis Aplikasi Versi v1.2.0',
     ];
 
     for (int i = 0; i < sampleNotes.length; i++) {
       await db.insert('work_notes', {
+        'workspace': workspace,
         'title': sampleNotes[i],
         'description': 'Contoh data tugas otomatis hasil reset sistem.',
         'category': i == 0 ? 'Fitur Baru' : i == 1 ? 'DevOps & Server' : i == 2 ? 'Pengujian' : 'DevOps & Server',
@@ -594,6 +848,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'priority': i == 1 ? 'Kritis' : 'Tinggi',
         'git_branch': 'feature/sample-task-$i',
         'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
+        'is_synced': 0,
+        'is_deleted': 0,
       });
     }
 
@@ -620,7 +877,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppTheme.text(context)),
         ),
         content: Text(
-          'Anda akan diarahkan ke layar pemilihan peran untuk masuk sebagai Lead, Developer, atau QA.',
+          'Anda akan diarahkan ke layar pemilihan peran atau login GitHub kembali.',
           style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textSubtle(context)),
         ),
         actions: [

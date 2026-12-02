@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/github_service.dart';
 import '../models/user_session.dart';
 import 'workspace_selection_screen.dart';
+import 'role_selection_screen.dart';
 
 class GitHubAuthScreen extends StatefulWidget {
   const GitHubAuthScreen({super.key});
@@ -12,54 +14,75 @@ class GitHubAuthScreen extends StatefulWidget {
 }
 
 class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
-  final _usernameController = TextEditingController(text: 'sarahchen');
   final _tokenController = TextEditingController();
   bool _isLoading = false;
+  bool _obscureToken = true;
+  String? _errorMessage;
 
   @override
   void dispose() {
-    _usernameController.dispose();
     _tokenController.dispose();
     super.dispose();
   }
 
-  void _authorize() async {
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 600));
+  Future<void> _authorizeWithGitHub() async {
+    final token = _tokenController.text.trim();
+    if (token.isEmpty) {
+      setState(() {
+        _errorMessage = 'Masukkan Personal Access Token (PAT) GitHub Anda terlebih dahulu.';
+      });
+      return;
+    }
 
-    final username = _usernameController.text.trim().isEmpty 
-        ? 'sarahchen' 
-        : _usernameController.text.trim();
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
+    final result = await GitHubService.instance.verifyTokenAndFetchProfile(token);
+
+    if (!mounted) return;
+
+    if (!result.success || result.profile == null) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = result.errorMessage ?? 'Gagal memverifikasi token GitHub.';
+      });
+      return;
+    }
+
+    final profile = result.profile!;
     await UserSession.instance.signIn(
-      username: username,
-      displayName: username == 'sarahchen' ? 'Sarah Chen' : username,
+      username: profile.login,
+      displayName: profile.name,
+      avatarUrl: profile.avatarUrl,
       role: UserRole.developer,
-      token: _tokenController.text.trim().isNotEmpty ? _tokenController.text.trim() : null,
+      token: token,
+      isDemo: false,
     );
 
-    if (mounted) {
-      setState(() => _isLoading = false);
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const WorkspaceSelectionScreen(),
-        ),
-      );
-    }
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const WorkspaceSelectionScreen(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgDark,
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
+        backgroundColor: AppTheme.bg(context),
         title: Text(
           'GitHub Authorization',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppTheme.text(context)),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: AppTheme.text(context)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -74,18 +97,18 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppTheme.bgSurface,
+                  color: AppTheme.surface(context),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.borderSubtle),
+                  border: Border.all(color: AppTheme.border(context)),
                 ),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.bgSurfaceElevated,
+                        color: AppTheme.surfaceElevated(context),
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.borderSubtle),
+                        border: Border.all(color: AppTheme.border(context)),
                       ),
                       child: const Icon(
                         Icons.terminal_rounded,
@@ -99,19 +122,19 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'DevOps Management',
+                            'GitHub Live API Auth',
                             style: GoogleFonts.inter(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
+                              color: AppTheme.text(context),
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Requests access to your account',
+                            'Terverifikasi langsung melalui api.github.com/user',
                             style: GoogleFonts.inter(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: AppTheme.textSubtle(context),
                             ),
                           ),
                         ],
@@ -120,99 +143,82 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+
               // Permission Scopes
               Text(
-                'PERMISSIONS REQUESTED',
+                'IZIN YANG DIGUNAKAN',
                 style: GoogleFonts.jetBrainsMono(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
-                  color: AppTheme.textMuted,
+                  color: AppTheme.textMutedColor(context),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _buildScopeItem(
+                context,
                 icon: Icons.person_outline_rounded,
-                title: 'Read your profile and email',
-                subtitle: 'Identify your account and contact you for incident alerts',
+                title: 'Profil & Avatar GitHub Asli',
+                subtitle: 'Mengidentifikasi akun Anda secara nyata (read:user)',
               ),
               const SizedBox(height: 10),
               _buildScopeItem(
+                context,
                 icon: Icons.alt_route_rounded,
-                title: 'Read repositories and Actions status',
-                subtitle: 'Track commits, pull requests, and CI/CD workflow runs',
-              ),
-              const SizedBox(height: 10),
-              _buildScopeItem(
-                icon: Icons.corporate_fare_rounded,
-                title: 'Read organization membership',
-                subtitle: 'Map workspaces and sync your engineering team roles',
+                title: 'Repositori, Organisasi & Riwayat Commit',
+                subtitle: 'Memilih repositori tim & melacak push terakhir (repo / read:org)',
               ),
               const SizedBox(height: 24),
-              // Optional GitHub Username & Personal Token Input
+
+              // Personal Access Token Input
               Text(
-                'GITHUB CREDENTIALS',
+                'GITHUB PERSONAL ACCESS TOKEN',
                 style: GoogleFonts.jetBrainsMono(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
-                  color: AppTheme.textMuted,
+                  color: AppTheme.textMutedColor(context),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.bgSurface,
+                  color: AppTheme.surface(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.borderSubtle),
+                  border: Border.all(color: AppTheme.border(context)),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     TextField(
-                      controller: _usernameController,
-                      style: GoogleFonts.inter(color: AppTheme.textPrimary, fontSize: 14),
-                      decoration: InputDecoration(
-                        labelText: 'GitHub Username',
-                        labelStyle: GoogleFonts.inter(color: AppTheme.textSecondary, fontSize: 12),
-                        prefixIcon: const Icon(Icons.alternate_email_rounded, size: 18, color: AppTheme.primaryMint),
-                        filled: true,
-                        fillColor: AppTheme.bgSurfaceElevated,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppTheme.borderSubtle),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppTheme.primaryMint),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
                       controller: _tokenController,
-                      obscureText: true,
-                      style: GoogleFonts.inter(color: AppTheme.textPrimary, fontSize: 14),
+                      obscureText: _obscureToken,
+                      style: GoogleFonts.jetBrainsMono(color: AppTheme.text(context), fontSize: 13),
                       decoration: InputDecoration(
-                        labelText: 'Personal Access Token (Optional)',
-                        labelStyle: GoogleFonts.inter(color: AppTheme.textSecondary, fontSize: 12),
-                        helperText: 'Leave empty to use demo mode or public repo access',
-                        helperStyle: GoogleFonts.inter(color: AppTheme.textMuted, fontSize: 11),
-                        prefixIcon: const Icon(Icons.key_rounded, size: 18, color: AppTheme.textSecondary),
+                        labelText: 'Personal Access Token (ghp_... / github_pat_...)',
+                        labelStyle: GoogleFonts.inter(color: AppTheme.textSubtle(context), fontSize: 12),
+                        hintText: 'Tempel token GitHub Anda di sini',
+                        hintStyle: GoogleFonts.inter(color: AppTheme.textMutedColor(context), fontSize: 12),
+                        prefixIcon: const Icon(Icons.key_rounded, size: 18, color: AppTheme.primaryMint),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscureToken ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                            size: 18,
+                            color: AppTheme.textSubtle(context),
+                          ),
+                          onPressed: () => setState(() => _obscureToken = !_obscureToken),
+                        ),
                         filled: true,
-                        fillColor: AppTheme.bgSurfaceElevated,
+                        fillColor: AppTheme.surfaceElevated(context),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppTheme.borderSubtle),
+                          borderSide: BorderSide(color: AppTheme.border(context)),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
-                          borderSide: const BorderSide(color: AppTheme.borderSubtle),
+                          borderSide: BorderSide(color: AppTheme.border(context)),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -220,16 +226,42 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Cara buat Token: GitHub.com -> Settings -> Developer settings -> Personal access tokens -> Tokens (classic) -> centang scope repo & read:org.',
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        height: 1.4,
+                        color: AppTheme.textSubtle(context),
+                      ),
+                    ),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.sev1Critical.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.sev1Critical.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          _errorMessage!,
+                          style: GoogleFonts.inter(fontSize: 12, color: AppTheme.sev1Critical, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
+
               // Authorize Button
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _authorize,
+                  onPressed: _isLoading ? null : _authorizeWithGitHub,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryMint,
                     foregroundColor: const Color(0xFF0A0E17),
@@ -248,7 +280,7 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                           ),
                         )
                       : Text(
-                          'Authorize DevOps Management',
+                          'Verifikasi & Masuk ke GitHub',
                           style: GoogleFonts.inter(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -259,12 +291,19 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
               const SizedBox(height: 12),
               Center(
                 child: TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () {
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const RoleSelectionScreen(isDirectDemo: true),
+                      ),
+                    );
+                  },
                   child: Text(
-                    'Cancel and Return',
+                    'Atau gunakan Mode Demo Lokal (tanpa token)',
                     style: GoogleFonts.inter(
-                      fontSize: 13,
-                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                      color: AppTheme.textSubtle(context),
                     ),
                   ),
                 ),
@@ -276,7 +315,8 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
     );
   }
 
-  Widget _buildScopeItem({
+  Widget _buildScopeItem(
+    BuildContext context, {
     required IconData icon,
     required String title,
     required String subtitle,
@@ -284,9 +324,9 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppTheme.bgSurface,
+        color: AppTheme.surface(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderSubtle),
+        border: Border.all(color: AppTheme.border(context)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,7 +334,7 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppTheme.bgSurfaceElevated,
+              color: AppTheme.surfaceElevated(context),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, size: 18, color: AppTheme.primaryMint),
@@ -309,7 +349,7 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                   style: GoogleFonts.inter(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    color: AppTheme.text(context),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -317,7 +357,7 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
                   subtitle,
                   style: GoogleFonts.inter(
                     fontSize: 11,
-                    color: AppTheme.textSecondary,
+                    color: AppTheme.textSubtle(context),
                     height: 1.3,
                   ),
                 ),
@@ -330,4 +370,3 @@ class _GitHubAuthScreenState extends State<GitHubAuthScreen> {
     );
   }
 }
-

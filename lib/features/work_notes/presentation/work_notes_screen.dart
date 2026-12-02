@@ -21,12 +21,27 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
   @override
   void initState() {
     super.initState();
+    OnlineSyncService.instance.addListener(_onSyncChanged);
     _loadNotes();
   }
 
-  Future<void> _loadNotes() async {
-    setState(() => _isLoading = true);
-    final data = await DatabaseHelper.instance.getAllNotes();
+  @override
+  void dispose() {
+    OnlineSyncService.instance.removeListener(_onSyncChanged);
+    super.dispose();
+  }
+
+  void _onSyncChanged() {
+    if (!OnlineSyncService.instance.isSyncing && mounted) {
+      _loadNotes(showSpinner: false);
+    }
+  }
+
+  Future<void> _loadNotes({bool showSpinner = true}) async {
+    if (showSpinner) setState(() => _isLoading = true);
+    final data = await DatabaseHelper.instance.getAllNotes(
+      workspace: UserSession.instance.workspace,
+    );
     if (!mounted) return;
     setState(() {
       _notes = data;
@@ -48,6 +63,12 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
     }
   }
 
+  Future<void> _syncInBackground() async {
+    if (OnlineSyncService.instance.isBackendConfigured) {
+      await OnlineSyncService.instance.syncAll();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = UserSession.instance;
@@ -65,21 +86,20 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Sinkronkan ke Cloud (REST API)',
+            tooltip: 'Sinkronkan 2 Arah (Supabase)',
             icon: Icon(Icons.cloud_sync_rounded, size: 20, color: AppTheme.text(context)),
             onPressed: () async {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Menyinkronkan catatan kerja ke server cloud...')),
+                const SnackBar(content: Text('Menyinkronkan catatan kerja dengan Supabase Cloud...')),
               );
-              final success = await OnlineSyncService.instance.syncLocalTasksToCloud();
+              final success = await OnlineSyncService.instance.syncAll();
+              await _loadNotes(showSpinner: false);
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   backgroundColor: success ? AppTheme.primaryMint : AppTheme.sev2Warning,
                   content: Text(
-                    success
-                        ? 'Catatan kerja berhasil disinkronkan ke server online!'
-                        : 'Offline: Data aman di database SQLite lokal.',
+                    OnlineSyncService.instance.lastSyncMessage,
                     style: TextStyle(
                       color: success ? const Color(0xFF0A0E17) : Colors.white,
                       fontWeight: FontWeight.w700,
@@ -103,19 +123,19 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
               )
             : Column(
                 children: [
-                  // Ringkasan Statistik Singkat
                   _buildStatsRow(context),
-                  // Filter Chips
                   _buildFilterChips(context),
                   const SizedBox(height: 10),
-                  // List Catatan Kerja
                   Expanded(
                     child: _filteredNotes.isEmpty
                         ? _buildEmptyState(context)
                         : RefreshIndicator(
                             color: AppTheme.primaryMint,
                             backgroundColor: AppTheme.surface(context),
-                            onRefresh: _loadNotes,
+                            onRefresh: () async {
+                              await OnlineSyncService.instance.syncAll();
+                              await _loadNotes(showSpinner: false);
+                            },
                             child: ListView.builder(
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                               itemCount: _filteredNotes.length,
@@ -254,7 +274,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Baris Atas: Kategori & Prioritas & Menu
           Row(
             children: [
               Flexible(
@@ -291,6 +310,12 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              Icon(
+                note.isSynced ? Icons.cloud_done_rounded : Icons.cloud_upload_outlined,
+                size: 14,
+                color: note.isSynced ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+              ),
               const Spacer(),
               PopupMenuButton<String>(
                 icon: Icon(Icons.more_vert_rounded, size: 18, color: AppTheme.textSubtle(context)),
@@ -317,7 +342,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          // Judul
           Text(
             note.title,
             style: GoogleFonts.inter(
@@ -335,7 +359,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          // Git Branch & Penulis
           Row(
             children: [
               Container(
@@ -369,7 +392,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
           const SizedBox(height: 12),
           Divider(color: AppTheme.border(context), height: 1),
           const SizedBox(height: 10),
-          // Baris Bawah: Status Badge & Tombol Aksi Estafet Tim
           Row(
             children: [
               Flexible(
@@ -399,7 +421,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
     );
   }
 
-  // Tombol Aksi Handover sesuai Role
   Widget _buildRoleActionButton(WorkNote note, UserSession session) {
     final role = session.role;
 
@@ -454,10 +475,14 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
 
   Future<void> _updateStatus(int noteId, String newStatus, String message) async {
     await DatabaseHelper.instance.updateNoteStatus(noteId, newStatus);
-    await _loadNotes();
+    await _loadNotes(showSpinner: false);
+    _syncInBackground();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(backgroundColor: AppTheme.surfaceElevated(context), content: Text(message, style: TextStyle(color: AppTheme.text(context)))),
+      SnackBar(
+        backgroundColor: AppTheme.surfaceElevated(context),
+        content: Text(message, style: TextStyle(color: AppTheme.text(context))),
+      ),
     );
   }
 
@@ -467,7 +492,7 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppTheme.surface(context),
         title: Text('Hapus Catatan?', style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppTheme.text(context))),
-        content: Text('Catatan "${note.title}" akan dihapus permanen dari database SQLite.', style: GoogleFonts.inter(color: AppTheme.textSubtle(context))),
+        content: Text('Catatan "${note.title}" akan dihapus dari SQLite dan disinkronkan ke cloud.', style: GoogleFonts.inter(color: AppTheme.textSubtle(context))),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -478,7 +503,8 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               await DatabaseHelper.instance.deleteNote(note.id!);
-              await _loadNotes();
+              await _loadNotes(showSpinner: false);
+              _syncInBackground();
             },
             child: const Text('Hapus', style: TextStyle(color: Colors.white)),
           ),
@@ -536,7 +562,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    // Judul Tugas
                     TextField(
                       controller: titleController,
                       style: GoogleFonts.inter(color: AppTheme.text(modalContext), fontSize: 14),
@@ -551,14 +576,9 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Deskripsi
                     TextField(
                       controller: descController,
                       maxLines: 2,
@@ -566,22 +586,15 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                       decoration: InputDecoration(
                         labelText: 'Keterangan / Catatan Teknis',
                         labelStyle: TextStyle(color: AppTheme.textSubtle(modalContext)),
-                        hintText: 'Tuliskan detail pekerjaan atau kendala...',
-                        hintStyle: TextStyle(color: AppTheme.textMutedColor(modalContext)),
                         filled: true,
                         fillColor: AppTheme.surfaceElevated(modalContext),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    // Git Branch
                     TextField(
                       controller: branchController,
                       style: GoogleFonts.jetBrainsMono(color: AppTheme.text(modalContext), fontSize: 13),
@@ -595,14 +608,9 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
-                    // Pilihan Kategori
                     Text('KATEGORI', style: GoogleFonts.jetBrainsMono(fontSize: 11, color: AppTheme.textMutedColor(modalContext))),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
@@ -616,10 +624,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                           borderRadius: BorderRadius.circular(10),
                           borderSide: BorderSide(color: AppTheme.border(modalContext)),
                         ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide(color: AppTheme.border(modalContext)),
-                        ),
                       ),
                       items: ['Fitur Baru', 'Perbaikan Bug', 'Pengujian', 'DevOps & Server']
                           .map((c) => DropdownMenuItem(value: c, child: Text(c, style: TextStyle(color: AppTheme.text(modalContext)))))
@@ -629,7 +633,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                       },
                     ),
                     const SizedBox(height: 14),
-                    // Pilihan Prioritas
                     Text('PRIORITAS', style: GoogleFonts.jetBrainsMono(fontSize: 11, color: AppTheme.textMutedColor(modalContext))),
                     const SizedBox(height: 6),
                     Row(
@@ -664,7 +667,6 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                       }).toList(),
                     ),
                     const SizedBox(height: 22),
-                    // Tombol Simpan ke SQLite
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -679,6 +681,8 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
 
                           final newNote = WorkNote(
                             id: note?.id,
+                            remoteId: note?.remoteId,
+                            workspace: note?.workspace ?? UserSession.instance.workspace,
                             title: titleController.text.trim(),
                             description: descController.text.trim(),
                             category: category,
@@ -697,13 +701,12 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                           }
 
                           if (!mounted) return;
-                          if (modalContext.mounted) {
-                            Navigator.pop(modalContext);
-                          }
-                          _loadNotes();
+                          if (modalContext.mounted) Navigator.pop(modalContext);
+                          await _loadNotes(showSpinner: false);
+                          _syncInBackground();
                         },
                         child: Text(
-                          isEditing ? 'Simpan Perubahan' : 'Simpan ke Database SQLite',
+                          isEditing ? 'Simpan Perubahan' : 'Simpan ke SQLite & Sync',
                           style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13),
                         ),
                       ),
@@ -731,7 +734,7 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Klik tombol "+ Catatan Baru" untuk menambahkan tugas ke SQLite.',
+            'Klik "+ Catatan Baru" atau tarik layar ke bawah untuk sinkron cloud.',
             style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textSubtle(context)),
           ),
         ],

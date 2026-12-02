@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/services/github_service.dart';
 import '../models/user_session.dart';
 import 'role_selection_screen.dart';
 
@@ -12,59 +13,94 @@ class WorkspaceSelectionScreen extends StatefulWidget {
 }
 
 class _WorkspaceSelectionScreenState extends State<WorkspaceSelectionScreen> {
-  String _selectedWorkspace = 'acme-platform';
-  final Set<String> _selectedRepos = {'devops-api', 'mobile-client', 'websocket-service'};
+  String _selectedWorkspace = UserSession.instance.username;
+  final Set<String> _selectedRepos = {};
+  bool _isLoading = true;
 
-  final List<Map<String, dynamic>> _workspaces = [
-    {
-      'id': 'acme-platform',
-      'name': 'acme-platform',
-      'repos': 12,
-      'status': 'App installed',
-      'icon': Icons.business_center_rounded,
-    },
-    {
-      'id': 'acme-labs',
-      'name': 'acme-labs',
-      'repos': 8,
-      'status': 'Request access',
-      'icon': Icons.biotech_rounded,
-    },
-    {
-      'id': 'personal',
-      'name': 'personal-workspace',
-      'repos': 4,
-      'status': 'App installed',
-      'icon': Icons.person_rounded,
-    },
-  ];
+  List<GitHubWorkspaceItem> _workspaces = [];
+  List<GitHubRepoItem> _allRepos = [];
 
-  final List<Map<String, String>> _availableRepos = [
-    {
-      'name': 'devops-api',
-      'branch': 'main',
-      'lang': 'TypeScript',
-      'ci': 'Actions enabled',
-    },
-    {
-      'name': 'mobile-client',
-      'branch': 'main',
-      'lang': 'Flutter',
-      'ci': 'Actions enabled',
-    },
-    {
-      'name': 'websocket-service',
-      'branch': 'main',
-      'lang': 'Go',
-      'ci': 'Actions enabled',
-    },
-    {
-      'name': 'infrastructure',
-      'branch': 'main',
-      'lang': 'Terraform',
-      'ci': 'Actions enabled',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadGitHubWorkspaces();
+  }
+
+  Future<void> _loadGitHubWorkspaces() async {
+    final session = UserSession.instance;
+    if (session.hasGithubToken) {
+      final data = await GitHubService.instance.fetchWorkspacesAndRepos(
+        username: session.username,
+        token: session.githubToken,
+      );
+
+      if (!mounted) return;
+      if (data.workspaces.isNotEmpty) {
+        setState(() {
+          _workspaces = data.workspaces;
+          _allRepos = data.repositories;
+          _selectedWorkspace = _workspaces.first.id;
+          final matching = _filteredRepos;
+          if (matching.isNotEmpty) {
+            _selectedRepos.add(matching.first.name);
+          } else if (_allRepos.isNotEmpty) {
+            _selectedRepos.add(_allRepos.first.name);
+          }
+          _isLoading = false;
+        });
+        return;
+      }
+    }
+
+    // Fallback bila token tidak punya akses repo/offline
+    if (!mounted) return;
+    setState(() {
+      _workspaces = [
+        GitHubWorkspaceItem(
+          id: session.username,
+          name: session.username,
+          repoCount: 1,
+          isOrg: false,
+          status: 'Personal Workspace',
+        ),
+        GitHubWorkspaceItem(
+          id: 'acme-platform',
+          name: 'acme-platform',
+          repoCount: 2,
+          isOrg: true,
+          status: 'Team Workspace',
+        ),
+      ];
+      _allRepos = [
+        GitHubRepoItem(
+          name: 'Devops-manajemen-app',
+          fullName: 'irfanzakaria-dev/Devops-manajemen-app',
+          owner: session.username,
+          defaultBranch: 'main',
+          language: 'Dart / Flutter',
+          isPrivate: false,
+        ),
+        GitHubRepoItem(
+          name: 'devops-api',
+          fullName: 'acme-platform/devops-api',
+          owner: 'acme-platform',
+          defaultBranch: 'main',
+          language: 'TypeScript',
+          isPrivate: false,
+        ),
+      ];
+      _selectedWorkspace = _workspaces.first.id;
+      _selectedRepos.add(_allRepos.first.name);
+      _isLoading = false;
+    });
+  }
+
+  List<GitHubRepoItem> get _filteredRepos {
+    final byOwner = _allRepos
+        .where((r) => r.owner.toLowerCase() == _selectedWorkspace.toLowerCase())
+        .toList();
+    return byOwner.isNotEmpty ? byOwner : _allRepos;
+  }
 
   void _continue() async {
     await UserSession.instance.setWorkspaceAndRepos(
@@ -84,195 +120,228 @@ class _WorkspaceSelectionScreenState extends State<WorkspaceSelectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final visibleRepos = _filteredRepos;
+
     return Scaffold(
-      backgroundColor: AppTheme.bgDark,
+      backgroundColor: AppTheme.bg(context),
       appBar: AppBar(
+        backgroundColor: AppTheme.bg(context),
         title: Text(
-          'Choose Workspace',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+          'Pilih Workspace & Repo',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppTheme.text(context)),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: AppTheme.text(context)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+        child: _isLoading
+            ? const Center(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Connected status badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.bgSurfaceElevated,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppTheme.borderSubtle),
-                      ),
-                      child: Row(
+                    CircularProgressIndicator(color: AppTheme.primaryMint),
+                    SizedBox(height: 12),
+                    Text('Memuat organisasi & repositori dari GitHub...'),
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.verified_user_rounded, size: 16, color: AppTheme.primaryMint),
-                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surfaceElevated(context),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppTheme.border(context)),
+                            ),
+                            child: Row(
+                              children: [
+                                if (UserSession.instance.avatarUrl.isNotEmpty)
+                                  CircleAvatar(
+                                    radius: 12,
+                                    backgroundImage: NetworkImage(UserSession.instance.avatarUrl),
+                                  )
+                                else
+                                  const Icon(Icons.verified_user_rounded, size: 16, color: AppTheme.primaryMint),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'TERHUBUNG SEBAGAI @${UserSession.instance.username}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.text(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
                           Text(
-                            'CONNECTED AS @${UserSession.instance.username}',
+                            'WORKSPACE / ORGANISASI TIM',
                             style: GoogleFonts.jetBrainsMono(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
+                              letterSpacing: 1.2,
+                              color: AppTheme.textMutedColor(context),
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          ..._workspaces.map((ws) {
+                            final isSelected = _selectedWorkspace == ws.id;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface(context),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSelected ? AppTheme.primaryMint : AppTheme.border(context),
+                                  width: isSelected ? 1.5 : 1.0,
+                                ),
+                              ),
+                              child: ListTile(
+                                onTap: () {
+                                  setState(() {
+                                    _selectedWorkspace = ws.id;
+                                    final nextRepos = _filteredRepos;
+                                    if (nextRepos.isNotEmpty) {
+                                      _selectedRepos
+                                        ..clear()
+                                        ..add(nextRepos.first.name);
+                                    }
+                                  });
+                                },
+                                leading: Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceElevated(context),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    ws.isOrg ? Icons.business_center_rounded : Icons.person_rounded,
+                                    size: 20,
+                                    color: isSelected ? AppTheme.primaryMint : AppTheme.textSubtle(context),
+                                  ),
+                                ),
+                                title: Text(
+                                  ws.name,
+                                  style: GoogleFonts.inter(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                    color: AppTheme.text(context),
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${ws.repoCount} repositories · ${ws.status}',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: AppTheme.textSubtle(context),
+                                  ),
+                                ),
+                                trailing: isSelected
+                                    ? const Icon(Icons.check_circle_rounded, color: AppTheme.primaryMint, size: 20)
+                                    : Icon(Icons.radio_button_unchecked_rounded, color: AppTheme.textMutedColor(context), size: 20),
+                              ),
+                            );
+                          }),
+                          const SizedBox(height: 24),
+                          Text(
+                            'REPOSITORI YANG DIPANTAU',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              color: AppTheme.textMutedColor(context),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ...visibleRepos.map((repo) {
+                            final isChecked = _selectedRepos.contains(repo.name);
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface(context),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isChecked
+                                      ? AppTheme.primaryMint.withValues(alpha: 0.5)
+                                      : AppTheme.border(context),
+                                ),
+                              ),
+                              child: CheckboxListTile(
+                                value: isChecked,
+                                activeColor: AppTheme.primaryMint,
+                                checkColor: const Color(0xFF0A0E17),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                onChanged: (val) {
+                                  setState(() {
+                                    if (val == true) {
+                                      _selectedRepos.add(repo.name);
+                                    } else if (_selectedRepos.length > 1) {
+                                      _selectedRepos.remove(repo.name);
+                                    }
+                                  });
+                                },
+                                title: Text(
+                                  repo.name,
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                    color: AppTheme.text(context),
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${repo.defaultBranch} · ${repo.language} · ${repo.isPrivate ? "Private" : "Public"}',
+                                  style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
+                                ),
+                              ),
+                            );
+                          }),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    Text(
-                      'ORGANIZATION / WORKSPACE',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: AppTheme.textMuted,
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface(context),
+                      border: Border(top: BorderSide(color: AppTheme.border(context))),
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _selectedRepos.isEmpty ? null : _continue,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryMint,
+                          foregroundColor: const Color(0xFF0A0E17),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'Pantau ${_selectedRepos.length} Repositori →',
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ..._workspaces.map((ws) {
-                      final isSelected = _selectedWorkspace == ws['id'];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.bgSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected ? AppTheme.primaryMint : AppTheme.borderSubtle,
-                            width: isSelected ? 1.5 : 1.0,
-                          ),
-                        ),
-                        child: ListTile(
-                          onTap: () {
-                            setState(() => _selectedWorkspace = ws['id']);
-                          },
-                          leading: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppTheme.bgSurfaceElevated,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(ws['icon'] as IconData, size: 20, color: isSelected ? AppTheme.primaryMint : AppTheme.textSecondary),
-                          ),
-                          title: Text(
-                            ws['name'],
-                            style: GoogleFonts.inter(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${ws['repos']} repositories · ${ws['status']}',
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          trailing: isSelected
-                              ? const Icon(Icons.check_circle_rounded, color: AppTheme.primaryMint, size: 20)
-                              : const Icon(Icons.radio_button_unchecked_rounded, color: AppTheme.textMuted, size: 20),
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 24),
-                    Text(
-                      'MONITORED REPOSITORIES',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ..._availableRepos.map((repo) {
-                      final isChecked = _selectedRepos.contains(repo['name']);
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.bgSurface,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isChecked ? AppTheme.primaryMint.withValues(alpha: 0.5) : AppTheme.borderSubtle,
-                          ),
-                        ),
-                        child: CheckboxListTile(
-                          value: isChecked,
-                          activeColor: AppTheme.primaryMint,
-                          checkColor: const Color(0xFF0A0E17),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          onChanged: (val) {
-                            setState(() {
-                              if (val == true) {
-                                _selectedRepos.add(repo['name']!);
-                              } else {
-                                if (_selectedRepos.length > 1) {
-                                  _selectedRepos.remove(repo['name']);
-                                }
-                              }
-                            });
-                          },
-                          title: Text(
-                            repo['name']!,
-                            style: GoogleFonts.jetBrainsMono(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${repo['branch']} · ${repo['lang']} · ${repo['ci']}',
-                            style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSecondary),
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
-                ),
-              ),
-            ),
-            // Bottom Action Bar
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: AppTheme.bgSurface,
-                border: Border(top: BorderSide(color: AppTheme.borderSubtle)),
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _selectedRepos.isEmpty ? null : _continue,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryMint,
-                    foregroundColor: const Color(0xFF0A0E17),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                   ),
-                  child: Text(
-                    'Monitor ${_selectedRepos.length} Repositories →',
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }

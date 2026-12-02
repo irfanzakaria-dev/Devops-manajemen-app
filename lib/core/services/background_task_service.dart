@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
+import '../config/supabase_config.dart';
+import '../../features/auth/models/user_session.dart';
 import 'online_sync_service.dart';
 import 'notification_service.dart';
 
@@ -11,15 +13,23 @@ const String oneOffSyncTaskKey = 'devops_oneoff_sync_task';
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     try {
-      // Eksekusi background task di latar belakang
-      await OnlineSyncService.instance.syncLocalTasksToCloud();
-      
+      // Inisialisasi config & session di isolate latar belakang
+      await SupabaseConfig.instance.init();
+      await UserSession.instance.init();
+
+      // Eksekusi sinkronisasi 2 arah SQLite <-> Supabase + GitHub
+      final synced = await OnlineSyncService.instance.syncAll();
+
       // Kirimkan notifikasi background task
       await NotificationService.instance.init();
       await NotificationService.instance.showNotification(
         id: 888,
-        title: '🔄 Background Task Selesai',
-        body: 'Sinkronisasi data DevOps ke server cloud berhasil dijalankan di latar belakang.',
+        title: synced
+            ? '🔄 Background Task: Sinkronisasi Cloud Sukses'
+            : '🔄 Background Task Selesai (Mode Lokal)',
+        body: synced
+            ? 'Data catatan kerja & rilis DevOps berhasil disinkronkan 2 arah dengan Supabase.'
+            : 'Data tetap aman di SQLite lokal. Atur backend Supabase atau cek koneksi internet.',
       );
       return await Future.value(true);
     } catch (_) {
@@ -55,7 +65,6 @@ class BackgroundTaskService {
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       try {
         await Workmanager().cancelByUniqueName(periodicSyncTaskKey);
-        // WorkManager Android mewajibkan batas minimal 15 menit
         final frequency = Duration(minutes: intervalMinutes < 15 ? 15 : intervalMinutes);
         await Workmanager().registerPeriodicTask(
           periodicSyncTaskKey,
@@ -83,10 +92,8 @@ class BackgroundTaskService {
   }
 
   Future<void> triggerImmediateSync() async {
-    // 1. Eksekusi sinkronisasi online langsung
-    await OnlineSyncService.instance.syncLocalTasksToCloud();
+    final synced = await OnlineSyncService.instance.syncAll();
 
-    // 2. Jika di Android, picu juga Workmanager One-off task
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       try {
         await Workmanager().registerOneOffTask(
@@ -99,11 +106,12 @@ class BackgroundTaskService {
       }
     }
 
-    // 3. Tampilkan notifikasi lokal
     await NotificationService.instance.showNotification(
       id: 888,
-      title: '🔄 Background Task: Sinkronisasi Sukses',
-      body: 'Data tugas SQLite telah disinkronkan ke server cloud online.',
+      title: synced
+          ? '🔄 Background Task: Sinkronisasi Cloud Sukses'
+          : '🔄 Background Task: Tersimpan Lokal',
+      body: OnlineSyncService.instance.lastSyncMessage,
     );
   }
 }

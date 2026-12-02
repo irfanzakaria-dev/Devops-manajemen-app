@@ -3,31 +3,47 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/supabase_config.dart';
 import '../database/db_helper.dart';
+import '../../features/auth/models/user_session.dart';
+import '../../features/work_notes/models/work_note.dart';
+import '../../features/releases/models/release_request.dart';
+import 'github_service.dart';
 
-class GitHubCommit {
-  final String sha;
-  final String message;
-  final String author;
-  final String date;
+class TeamMember {
+  final String username;
+  final String displayName;
+  final String avatarUrl;
+  final String role;
+  final String workspace;
+  final String lastActive;
 
-  GitHubCommit({
-    required this.sha,
-    required this.message,
-    required this.author,
-    required this.date,
+  TeamMember({
+    required this.username,
+    required this.displayName,
+    required this.avatarUrl,
+    required this.role,
+    required this.workspace,
+    required this.lastActive,
   });
 
-  factory GitHubCommit.fromJson(Map<String, dynamic> json) {
-    final commit = json['commit'] ?? {};
-    final authorObj = commit['author'] ?? {};
-    return GitHubCommit(
-      sha: (json['sha'] ?? '').toString().substring(0, (json['sha'] ?? '').toString().length > 7 ? 7 : (json['sha'] ?? '').toString().length),
-      message: (commit['message'] ?? 'Komit tanpa pesan').toString().split('\n').first,
-      author: (authorObj['name'] ?? 'DevOps Engineer').toString(),
-      date: (authorObj['date'] ?? '').toString(),
+  factory TeamMember.fromSupabaseJson(Map<String, dynamic> json) {
+    return TeamMember(
+      username: (json['username'] ?? '').toString(),
+      displayName: (json['display_name'] ?? json['username'] ?? '').toString(),
+      avatarUrl: (json['avatar_url'] ?? '').toString(),
+      role: (json['role'] ?? 'developer').toString(),
+      workspace: (json['workspace'] ?? '').toString(),
+      lastActive: (json['last_active'] ?? '').toString(),
     );
   }
+}
+
+class SupabaseTestResult {
+  final bool success;
+  final String message;
+
+  SupabaseTestResult({required this.success, required this.message});
 }
 
 class OnlineSyncService extends ChangeNotifier {
@@ -39,14 +55,17 @@ class OnlineSyncService extends ChangeNotifier {
   DateTime? _lastSyncTime;
   String _lastSyncMessage = 'Belum pernah sinkronisasi online';
   int _syncedItemCount = 0;
-  List<GitHubCommit> _recentCommits = [];
+  List<GitHubCommitItem> _recentCommits = [];
+  List<TeamMember> _teamMembers = [];
 
   bool get isSyncing => _isSyncing;
   bool get isOnline => _isOnline;
+  bool get isBackendConfigured => SupabaseConfig.instance.isConfigured;
   DateTime? get lastSyncTime => _lastSyncTime;
   String get lastSyncMessage => _lastSyncMessage;
   int get syncedItemCount => _syncedItemCount;
-  List<GitHubCommit> get recentCommits => _recentCommits;
+  List<GitHubCommitItem> get recentCommits => _recentCommits;
+  List<TeamMember> get teamMembers => _teamMembers;
 
   String get lastSyncTimeFormatted {
     if (_lastSyncTime == null) return 'Belum sinkron';
@@ -64,108 +83,356 @@ class OnlineSyncService extends ChangeNotifier {
     if (savedTime != null) {
       _lastSyncTime = DateTime.tryParse(savedTime);
     }
-    _lastSyncMessage = prefs.getString('last_sync_message') ?? 'Belum pernah sinkronisasi';
+    _lastSyncMessage = prefs.getString('last_sync_message') ??
+        (SupabaseConfig.instance.isConfigured
+            ? 'Siap sinkronisasi ke Supabase Cloud'
+            : 'Supabase belum dikonfigurasi (atur di Pengaturan)');
     _syncedItemCount = prefs.getInt('synced_item_count') ?? 0;
-    
-    // Auto-fetch commits in background
+
     fetchLiveGitHubCommits();
   }
 
-  // 1. Sinkronisasi Data SQLite Lokal ke Server Cloud (Online REST API)
-  Future<bool> syncLocalTasksToCloud() async {
+  Future<SupabaseTestResult> testSupabaseConnection({
+    required String url,
+    required String anonKey,
+  }) async {
+    var cleanUrl = url.trim();
+    if (cleanUrl.endsWith('/')) {
+      cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
+    }
+    final cleanKey = anonKey.trim();
+
+    if (!cleanUrl.startsWith('https://') || cleanKey.length < 20) {
+      return SupabaseTestResult(
+        success: false,
+        message: 'Format URL (https://...) atau Anon Key tidak valid.',
+      );
+    }
+
+    try {
+      final uri = Uri.parse('$cleanUrl/rest/v1/work_notes?select=id&limit=1');
+      final response = await http.get(
+        uri,
+        headers: {
+          'apikey': cleanKey,
+          'Authorization': 'Bearer $cleanKey',
+          'Accept': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        return SupabaseTestResult(
+          success: true,
+          message: 'Terhubung ke Supabase PostgreSQL dan tabel work_notes siap!',
+        );
+      } else if (response.statusCode == 404 || response.body.contains('does not exist')) {
+        return SupabaseTestResult(
+          success: false,
+          message: 'Proyek Supabase aktif, tetapi tabel belum dibuat. Jalankan file supabase/schema.sql di SQL Editor Supabase.',
+        );
+      } else if (response.statusCode == 401 || response.statusCode == 403) {
+        return SupabaseTestResult(
+          success: false,
+          message: 'Anon Key ditolak oleh Supabase (HTTP ${response.statusCode}).',
+        );
+      } else {
+        return SupabaseTestResult(
+          success: false,
+          message: 'Respons server HTTP ${response.statusCode}: ${response.body}',
+        );
+      }
+    } on SocketException {
+      return SupabaseTestResult(
+        success: false,
+        message: 'Tidak ada koneksi internet atau URL Supabase tidak dapat dijangkau.',
+      );
+    } catch (e) {
+      return SupabaseTestResult(
+        success: false,
+        message: 'Gagal menguji koneksi: $e',
+      );
+    }
+  }
+
+  Future<void> syncUserProfile() async {
+    final cfg = SupabaseConfig.instance;
+    final session = UserSession.instance;
+    if (!cfg.isConfigured || !session.isAuthenticated) return;
+
+    try {
+      final uri = cfg.restUri('team_members', {'on_conflict': 'username,workspace'});
+      await http
+          .post(
+            uri,
+            headers: cfg.headers(mergeDuplicates: true),
+            body: jsonEncode({
+              'username': session.username,
+              'display_name': session.displayName,
+              'avatar_url': session.avatarUrl,
+              'role': session.role.name,
+              'workspace': session.workspace,
+              'selected_repos': session.selectedRepos,
+              'last_active': DateTime.now().toIso8601String(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Abaikan jika offline saat update kehadiran
+    }
+  }
+
+  /// Sinkronisasi 2 Arah penuh (SQLite Lokal <-> Supabase PostgreSQL + GitHub API)
+  Future<bool> syncAll() async {
     if (_isSyncing) return false;
     _isSyncing = true;
     notifyListeners();
 
+    final cfg = SupabaseConfig.instance;
+    final session = UserSession.instance;
+    final workspace = session.workspace;
+
     try {
-      final localNotes = await DatabaseHelper.instance.getAllNotes();
-      
-      // Payload sinkronisasi tim DevOps
-      final payload = {
-        'service': 'DevOps Management Cloud Sync',
-        'client_version': '1.0.0+1',
-        'synced_at': DateTime.now().toIso8601String(),
-        'total_notes': localNotes.length,
-        'notes': localNotes.map((n) => n.toMap()).toList(),
-      };
+      // Selalu tarik komit terbaru dari GitHub
+      await fetchLiveGitHubCommits();
 
-      // Melakukan request HTTP POST ke endpoint online REST API
-      final response = await http.post(
-        Uri.parse('https://jsonplaceholder.typicode.com/posts'),
-        headers: {
-          'Content-Type': 'application/json; charset=UTF-8',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(payload),
-      ).timeout(const Duration(seconds: 12));
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        _isOnline = true;
-        _lastSyncTime = DateTime.now();
-        _syncedItemCount = localNotes.length;
-        _lastSyncMessage = 'Berhasil sinkron ${localNotes.length} catatan ke server cloud';
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('last_sync_timestamp', _lastSyncTime!.toIso8601String());
-        await prefs.setString('last_sync_message', _lastSyncMessage);
-        await prefs.setInt('synced_item_count', _syncedItemCount);
-
-        // Segarkan juga riwayat komit dari GitHub
-        await fetchLiveGitHubCommits();
-
-        _isSyncing = false;
-        notifyListeners();
-        return true;
-      } else {
-        _lastSyncMessage = 'Gagal sinkron: HTTP status ${response.statusCode}';
+      if (!cfg.isConfigured) {
+        _lastSyncMessage =
+            'GitHub OK · Atur URL & Key Supabase di Pengaturan agar sinkron antar-HP';
         _isSyncing = false;
         notifyListeners();
         return false;
       }
+
+      // 1. Upsert profil & role user saat ini ke Supabase team_members
+      await syncUserProfile();
+
+      // 2. Push & Pull Work Notes (Catatan Kerja)
+      final pushedNotes = await _pushWorkNotes(cfg, workspace);
+      final pulledNotes = await _pullWorkNotes(cfg, workspace);
+
+      // 3. Push & Pull Release Requests (Estafet Rilis Dev -> QA -> Lead)
+      final pushedReleases = await _pushReleases(cfg, workspace);
+      final pulledReleases = await _pullReleases(cfg, workspace);
+
+      // 4. Tarik daftar anggota tim aktif di workspace yang sama
+      await _pullTeamMembers(cfg, workspace);
+
+      _isOnline = true;
+      _lastSyncTime = DateTime.now();
+      _syncedItemCount = pulledNotes + pulledReleases;
+      _lastSyncMessage =
+          'Sync 2 arah sukses · ↑${pushedNotes + pushedReleases} kirim, ↓${pulledNotes + pulledReleases} tarik';
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_sync_timestamp', _lastSyncTime!.toIso8601String());
+      await prefs.setString('last_sync_message', _lastSyncMessage);
+      await prefs.setInt('synced_item_count', _syncedItemCount);
+
+      _isSyncing = false;
+      notifyListeners();
+      return true;
+    } on SocketException {
+      _isOnline = false;
+      _lastSyncMessage = 'Offline: Perubahan disimpan di SQLite lokal';
+      _isSyncing = false;
+      notifyListeners();
+      return false;
     } catch (e) {
       _isOnline = false;
-      _lastSyncMessage = 'Offline: Data aman di SQLite lokal (${e is SocketException ? "Koneksi terputus" : "Timeout"})';
+      _lastSyncMessage = 'Gagal sinkron ke Supabase: $e';
       _isSyncing = false;
       notifyListeners();
       return false;
     }
   }
 
-  // 2. Mengambil Riwayat Komit Langsung dari GitHub API (Real DevOps Live Tracking)
-  Future<void> fetchLiveGitHubCommits() async {
-    try {
-      final url = Uri.parse(
-        'https://api.github.com/repos/irfanzakaria-dev/Devops-manajemen-app/commits?per_page=5',
-      );
-      final response = await http.get(
-        url,
-        headers: {'Accept': 'application/vnd.github.v3+json'},
-      ).timeout(const Duration(seconds: 10));
+  /// Alias untuk kompatibilitas panggilan sebelumnya
+  Future<bool> syncLocalTasksToCloud() => syncAll();
 
-      if (response.statusCode == 200) {
-        final List<dynamic> list = jsonDecode(response.body);
-        _recentCommits = list.map((item) => GitHubCommit.fromJson(item)).toList();
-        _isOnline = true;
-        notifyListeners();
+  Future<int> _pushWorkNotes(SupabaseConfig cfg, String workspace) async {
+    final unsynced = await DatabaseHelper.instance.getUnsyncedNotes(workspace: workspace);
+    int count = 0;
+
+    for (final note in unsynced) {
+      if (note.remoteId == null || note.remoteId!.isEmpty) {
+        if (note.isDeleted) {
+          if (note.id != null) {
+            await DatabaseHelper.instance.markNoteSynced(note.id!, '');
+          }
+          continue;
+        }
+        final res = await http
+            .post(
+              cfg.restUri('work_notes'),
+              headers: cfg.headers(returnRepresentation: true),
+              body: jsonEncode(note.toSupabaseJson()),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 200 || res.statusCode == 201) {
+          final rows = jsonDecode(res.body) as List<dynamic>;
+          if (rows.isNotEmpty && note.id != null) {
+            final remoteId = (rows.first as Map<String, dynamic>)['id'].toString();
+            await DatabaseHelper.instance.markNoteSynced(note.id!, remoteId);
+            count++;
+          }
+        }
+      } else {
+        final res = await http
+            .patch(
+              cfg.restUri('work_notes', {'id': 'eq.${note.remoteId}'}),
+              headers: cfg.headers(returnRepresentation: true),
+              body: jsonEncode(note.toSupabaseJson()),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 200 || res.statusCode == 204) {
+          if (note.id != null) {
+            await DatabaseHelper.instance.markNoteSynced(note.id!, note.remoteId!);
+            count++;
+          }
+        }
       }
-    } catch (_) {
-      // Jika offline, pertahankan data sebelumnya atau gunakan fallback
-      if (_recentCommits.isEmpty) {
-        _recentCommits = [
-          GitHubCommit(
-            sha: '42c6d10',
-            message: 'fix(theme): support seamless dynamic light and dark mode',
-            author: 'Irfan Zakaria',
-            date: DateTime.now().toIso8601String(),
-          ),
-          GitHubCommit(
-            sha: '3be0073',
-            message: 'feat(settings): complete preferences and theme switching',
-            author: 'Irfan Zakaria',
-            date: DateTime.now().subtract(const Duration(hours: 3)).toIso8601String(),
-          ),
-        ];
+    }
+    return count;
+  }
+
+  Future<int> _pullWorkNotes(SupabaseConfig cfg, String workspace) async {
+    final res = await http
+        .get(
+          cfg.restUri('work_notes', {
+            'workspace': 'eq.$workspace',
+            'order': 'updated_at.desc',
+          }),
+          headers: cfg.headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (res.statusCode != 200) {
+      throw HttpException('HTTP ${res.statusCode} saat mengambil work_notes');
+    }
+
+    final list = jsonDecode(res.body) as List<dynamic>;
+    for (final item in list) {
+      final remoteNote = WorkNote.fromSupabaseJson(item as Map<String, dynamic>);
+      await DatabaseHelper.instance.upsertWorkNoteFromRemote(remoteNote);
+    }
+    return list.length;
+  }
+
+  Future<int> _pushReleases(SupabaseConfig cfg, String workspace) async {
+    final unsynced = await DatabaseHelper.instance.getUnsyncedReleases(workspace: workspace);
+    int count = 0;
+
+    for (final release in unsynced) {
+      if (release.remoteId == null || release.remoteId!.isEmpty) {
+        final res = await http
+            .post(
+              cfg.restUri('release_requests'),
+              headers: cfg.headers(returnRepresentation: true),
+              body: jsonEncode(release.toSupabaseJson()),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 200 || res.statusCode == 201) {
+          final rows = jsonDecode(res.body) as List<dynamic>;
+          if (rows.isNotEmpty && release.id != null) {
+            final remoteId = (rows.first as Map<String, dynamic>)['id'].toString();
+            await DatabaseHelper.instance.markReleaseSynced(release.id!, remoteId);
+            count++;
+          }
+        }
+      } else {
+        final res = await http
+            .patch(
+              cfg.restUri('release_requests', {'id': 'eq.${release.remoteId}'}),
+              headers: cfg.headers(returnRepresentation: true),
+              body: jsonEncode(release.toSupabaseJson()),
+            )
+            .timeout(const Duration(seconds: 10));
+
+        if (res.statusCode == 200 || res.statusCode == 204) {
+          if (release.id != null) {
+            await DatabaseHelper.instance.markReleaseSynced(release.id!, release.remoteId!);
+            count++;
+          }
+        }
       }
+    }
+    return count;
+  }
+
+  Future<int> _pullReleases(SupabaseConfig cfg, String workspace) async {
+    final res = await http
+        .get(
+          cfg.restUri('release_requests', {
+            'workspace': 'eq.$workspace',
+            'order': 'updated_at.desc',
+          }),
+          headers: cfg.headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (res.statusCode != 200) {
+      throw HttpException('HTTP ${res.statusCode} saat mengambil release_requests');
+    }
+
+    final list = jsonDecode(res.body) as List<dynamic>;
+    for (final item in list) {
+      final remoteRelease = ReleaseRequest.fromSupabaseJson(item as Map<String, dynamic>);
+      await DatabaseHelper.instance.upsertReleaseFromRemote(remoteRelease);
+    }
+    return list.length;
+  }
+
+  Future<void> _pullTeamMembers(SupabaseConfig cfg, String workspace) async {
+    final res = await http
+        .get(
+          cfg.restUri('team_members', {
+            'workspace': 'eq.$workspace',
+            'order': 'last_active.desc',
+          }),
+          headers: cfg.headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (res.statusCode == 200) {
+      final list = jsonDecode(res.body) as List<dynamic>;
+      _teamMembers = list
+          .map((item) => TeamMember.fromSupabaseJson(item as Map<String, dynamic>))
+          .toList();
+    }
+  }
+
+  Future<void> fetchLiveGitHubCommits() async {
+    final session = UserSession.instance;
+    String owner = 'irfanzakaria-dev';
+    String repo = 'Devops-manajemen-app';
+
+    if (session.hasGithubToken && session.selectedRepos.isNotEmpty) {
+      owner = session.workspace;
+      repo = session.selectedRepos.first;
+    }
+
+    var commits = await GitHubService.instance.fetchCommits(
+      owner: owner,
+      repo: repo,
+      token: session.hasGithubToken ? session.githubToken : null,
+    );
+
+    // Jika repo pilihan user kosong / tidak punya akses, fallback ke repo proyek ini sebagai referensi
+    if (commits.isEmpty && (owner != 'irfanzakaria-dev' || repo != 'Devops-manajemen-app')) {
+      commits = await GitHubService.instance.fetchCommits(
+        owner: 'irfanzakaria-dev',
+        repo: 'Devops-manajemen-app',
+        token: session.hasGithubToken ? session.githubToken : null,
+      );
+    }
+
+    if (commits.isNotEmpty) {
+      _recentCommits = commits;
+      _isOnline = true;
+      notifyListeners();
     }
   }
 }

@@ -17,15 +17,18 @@ class UserSession extends ChangeNotifier {
   UserSession._internal();
 
   bool _isAuthenticated = false;
+  bool _isDemoMode = false;
   String _username = 'sarahchen';
   String _displayName = 'Sarah Chen';
-  final String _avatarUrl = '';
+  String _avatarUrl = '';
   UserRole _role = UserRole.developer;
   String _workspace = 'acme-platform';
   List<String> _selectedRepos = ['devops-api', 'mobile-client'];
   String _githubToken = '';
 
   bool get isAuthenticated => _isAuthenticated;
+  bool get isDemoMode => _isDemoMode;
+  bool get hasGithubToken => _githubToken.trim().isNotEmpty;
   String get username => _username;
   String get displayName => _displayName;
   String get avatarUrl => _avatarUrl;
@@ -37,11 +40,14 @@ class UserSession extends ChangeNotifier {
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     _isAuthenticated = prefs.getBool('is_authenticated') ?? false;
+    _isDemoMode = prefs.getBool('is_demo_mode') ?? false;
     _username = prefs.getString('username') ?? 'sarahchen';
     _displayName = prefs.getString('display_name') ?? 'Sarah Chen';
+    _avatarUrl = prefs.getString('avatar_url') ?? '';
     _workspace = prefs.getString('workspace') ?? 'acme-platform';
     _githubToken = prefs.getString('github_token') ?? '';
-    
+    _selectedRepos = prefs.getStringList('selected_repos') ?? ['devops-api', 'mobile-client'];
+
     final roleString = prefs.getString('user_role') ?? 'developer';
     _role = UserRole.values.firstWhere(
       (r) => r.name == roleString,
@@ -54,21 +60,27 @@ class UserSession extends ChangeNotifier {
     required String username,
     required String displayName,
     required UserRole role,
+    String avatarUrl = '',
     String? token,
+    bool isDemo = false,
   }) async {
     _isAuthenticated = true;
+    _isDemoMode = isDemo;
     _username = username;
     _displayName = displayName;
+    _avatarUrl = avatarUrl;
     _role = role;
-    if (token != null) _githubToken = token;
+    _githubToken = token ?? '';
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('is_authenticated', true);
+    await prefs.setBool('is_demo_mode', _isDemoMode);
     await prefs.setString('username', _username);
     await prefs.setString('display_name', _displayName);
+    await prefs.setString('avatar_url', _avatarUrl);
     await prefs.setString('user_role', _role.name);
     await prefs.setString('workspace', _workspace);
-    if (token != null) await prefs.setString('github_token', token);
+    await prefs.setString('github_token', _githubToken);
 
     notifyListeners();
   }
@@ -85,13 +97,18 @@ class UserSession extends ChangeNotifier {
     _selectedRepos = repos;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('workspace', workspace);
+    await prefs.setStringList('selected_repos', repos);
     notifyListeners();
   }
 
   Future<void> signOut() async {
     _isAuthenticated = false;
+    _isDemoMode = false;
+    _githubToken = '';
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('is_authenticated');
+    await prefs.remove('is_demo_mode');
+    await prefs.remove('github_token');
     notifyListeners();
   }
 }
