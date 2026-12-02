@@ -12,6 +12,8 @@ import '../../features/reminders/models/reminder_item.dart';
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
   static sqf.Database? _database;
+  static Future<sqf.Database>? _initFuture;
+  static Future<void>? _webSeedFuture;
 
   static const String _webNotesKey = 'web_cache_work_notes_v2';
   static const String _webReleasesKey = 'web_cache_releases_v2';
@@ -20,10 +22,13 @@ class DatabaseHelper {
 
   DatabaseHelper._internal();
 
-  Future<sqf.Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDatabase();
-    return _database!;
+  Future<sqf.Database> get database {
+    if (_database != null) return Future.value(_database!);
+    _initFuture ??= _initDatabase().then((db) {
+      _database = db;
+      return db;
+    }).whenComplete(() => _initFuture = null);
+    return _initFuture!;
   }
 
   Future<sqf.Database> _initDatabase() async {
@@ -269,7 +274,12 @@ class DatabaseHelper {
   // WEB FALLBACK STORAGE (SharedPreferences)
   // ==========================================
 
-  Future<void> _ensureWebSeeded() async {
+  Future<void> _ensureWebSeeded() {
+    _webSeedFuture ??= _runWebSeed().whenComplete(() => _webSeedFuture = null);
+    return _webSeedFuture!;
+  }
+
+  Future<void> _runWebSeed() async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_webSeededKey) == true) return;
 

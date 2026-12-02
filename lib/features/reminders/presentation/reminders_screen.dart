@@ -24,18 +24,24 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
   Future<void> _initAlarms() async {
     try {
-      await NotificationService.instance.init();
-      await NotificationService.instance.requestPermissions();
       final items = await DatabaseHelper.instance.getReminders();
       if (!mounted) return;
       setState(() {
         _reminders = items;
         _isLoading = false;
       });
-      _rescheduleAllActiveAlarms();
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
+    }
+
+    // Inisialisasi izin & penjadwalan alarm tanpa menahan tampilan loading
+    try {
+      await NotificationService.instance.init().timeout(const Duration(seconds: 3));
+      await NotificationService.instance.requestPermissions().timeout(const Duration(seconds: 3));
+      _rescheduleAllActiveAlarms();
+    } catch (_) {
+      // Abaikan jika platform tidak mendukung penjadwalan native
     }
   }
 
@@ -470,59 +476,72 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => _pickTime(reminder),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: reminder.isEnabled
-                                        ? AppTheme.primaryMint.withValues(alpha: 0.15)
-                                        : AppTheme.surfaceElevated(context),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
+                              Flexible(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => _pickTime(reminder),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
                                       color: reminder.isEnabled
-                                          ? AppTheme.primaryMint
-                                          : AppTheme.border(context),
+                                          ? AppTheme.primaryMint.withValues(alpha: 0.15)
+                                          : AppTheme.surfaceElevated(context),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: reminder.isEnabled
+                                            ? AppTheme.primaryMint
+                                            : AppTheme.border(context),
+                                      ),
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.access_time_filled_rounded,
+                                            size: 14,
+                                            color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            reminder.formattedTime,
+                                            style: GoogleFonts.jetBrainsMono(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                              color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.access_time_filled_rounded,
-                                        size: 14,
-                                        color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        reminder.formattedTime,
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800,
-                                          color: reminder.isEnabled ? AppTheme.primaryMint : AppTheme.textMutedColor(context),
-                                        ),
-                                      ),
-                                    ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Hapus Alarm',
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.textMutedColor(context)),
+                                    onPressed: () => _deleteReminder(reminder),
                                   ),
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                tooltip: 'Hapus Alarm',
-                                icon: Icon(Icons.delete_outline_rounded, size: 18, color: AppTheme.textMutedColor(context)),
-                                onPressed: () => _deleteReminder(reminder),
-                              ),
-                              Transform.scale(
-                                scale: 0.85,
-                                child: Switch(
-                                  value: reminder.isEnabled,
-                                  activeThumbColor: AppTheme.primaryMint,
-                                  activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
-                                  inactiveThumbColor: AppTheme.textMutedColor(context),
-                                  inactiveTrackColor: AppTheme.surfaceElevated(context),
-                                  onChanged: (val) => _toggleReminder(reminder, val),
-                                ),
+                                  Transform.scale(
+                                    scale: 0.85,
+                                    child: Switch(
+                                      value: reminder.isEnabled,
+                                      activeThumbColor: AppTheme.primaryMint,
+                                      activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
+                                      inactiveThumbColor: AppTheme.textMutedColor(context),
+                                      inactiveTrackColor: AppTheme.surfaceElevated(context),
+                                      onChanged: (val) => _toggleReminder(reminder, val),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

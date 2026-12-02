@@ -6,7 +6,10 @@ import 'package:devops_management/core/theme/app_theme.dart';
 import 'package:devops_management/features/auth/models/user_session.dart';
 import 'package:devops_management/features/auth/presentation/github_auth_screen.dart';
 import 'package:devops_management/features/auth/presentation/role_selection_screen.dart';
+import 'package:devops_management/features/home/presentation/role_dashboard_preview.dart';
+import 'package:devops_management/features/reminders/presentation/reminders_screen.dart';
 import 'package:devops_management/features/settings/presentation/settings_screen.dart';
+import 'package:devops_management/features/work_notes/presentation/work_notes_screen.dart';
 import 'package:devops_management/features/work_notes/models/work_note.dart';
 import 'package:devops_management/features/releases/models/release_request.dart';
 
@@ -68,6 +71,60 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pengaturan & Preferensi'), findsOneWidget);
+  });
+
+  testWidgets('RemindersScreen loads without getting stuck on spinner', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_wrapNarrow(const RemindersScreen()));
+      await Future.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+
+    expect(find.text('Pengingat & Alarm Tim'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('WorkNotesScreen loads without spinner lock or overflow on 320x568', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await UserSession.instance.init();
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_wrapNarrow(const WorkNotesScreen()));
+      await Future.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+
+    expect(find.text('Catatan Kerja Tim'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('RoleDashboardPreview renders without overflow on 320x568', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await UserSession.instance.signIn(
+      username: 'sarahchen',
+      displayName: 'Sarah Chen',
+      role: UserRole.developer,
+      isDemo: true,
+    );
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(_wrapNarrow(const RoleDashboardPreview()));
+      await Future.delayed(const Duration(milliseconds: 600));
+    });
+    await tester.pump();
+
+    expect(find.text('Sarah Chen'), findsOneWidget);
   });
 
   test('WorkNote Supabase & SQLite serialization works correctly', () {
