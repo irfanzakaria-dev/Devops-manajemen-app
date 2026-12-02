@@ -7,7 +7,10 @@ class SupabaseConfig extends ChangeNotifier {
 
   // Project URL & Publishable Key (AMAN untuk sisi client/mobile).
   // JANGAN PERNAH menaruh sb_secret_* di aplikasi client!
-  static const String _defaultUrl = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+  static const String _defaultUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://zprqyqwnorzqigvcunho.supabase.co',
+  );
   static const String _defaultAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
     defaultValue: 'sb_publishable_7On8WI7WV50qVKf0ubo_BQ_1ynkQEGi',
@@ -22,12 +25,23 @@ class SupabaseConfig extends ChangeNotifier {
   bool get isConfigured =>
       _url.trim().startsWith('https://') && _anonKey.trim().length > 20;
 
+  static String normalizeUrl(String rawUrl) {
+    var clean = rawUrl.trim();
+    while (clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    if (clean.endsWith('/rest/v1')) {
+      clean = clean.substring(0, clean.length - '/rest/v1'.length);
+    }
+    return clean;
+  }
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final savedUrl = prefs.getString('supabase_url')?.trim() ?? '';
     final savedKey = prefs.getString('supabase_anon_key')?.trim() ?? '';
 
-    _url = savedUrl.isNotEmpty ? savedUrl : _defaultUrl;
+    _url = savedUrl.isNotEmpty ? normalizeUrl(savedUrl) : _defaultUrl;
     _anonKey = savedKey.isNotEmpty ? savedKey : _defaultAnonKey;
     notifyListeners();
   }
@@ -36,11 +50,7 @@ class SupabaseConfig extends ChangeNotifier {
     required String url,
     required String anonKey,
   }) async {
-    var cleanUrl = url.trim();
-    if (cleanUrl.endsWith('/')) {
-      cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
-    }
-    _url = cleanUrl;
+    _url = normalizeUrl(url);
     _anonKey = anonKey.trim();
 
     final prefs = await SharedPreferences.getInstance();

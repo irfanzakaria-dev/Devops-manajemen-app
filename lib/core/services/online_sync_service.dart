@@ -96,10 +96,7 @@ class OnlineSyncService extends ChangeNotifier {
     required String url,
     required String anonKey,
   }) async {
-    var cleanUrl = url.trim();
-    if (cleanUrl.endsWith('/')) {
-      cleanUrl = cleanUrl.substring(0, cleanUrl.length - 1);
-    }
+    final cleanUrl = SupabaseConfig.normalizeUrl(url);
     final cleanKey = anonKey.trim();
 
     if (!cleanUrl.startsWith('https://') || cleanKey.length < 20) {
