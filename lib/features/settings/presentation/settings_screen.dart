@@ -368,8 +368,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   maxLines: 2,
                   style: GoogleFonts.jetBrainsMono(color: AppTheme.text(modalCtx), fontSize: 11),
                   decoration: InputDecoration(
-                    labelText: 'Supabase Anon / Public Key',
-                    hintText: 'eyJhbGciOiJIUzI1NiIsInR5cCI6...',
+                    labelText: 'Supabase Publishable / Anon Key',
+                    hintText: 'sb_publishable_... atau eyJ...',
                     filled: true,
                     fillColor: AppTheme.surfaceElevated(modalCtx),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),

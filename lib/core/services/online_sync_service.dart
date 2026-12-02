@@ -111,14 +111,9 @@ class OnlineSyncService extends ChangeNotifier {
 
     try {
       final uri = Uri.parse('$cleanUrl/rest/v1/work_notes?select=id&limit=1');
-      final response = await http.get(
-        uri,
-        headers: {
-          'apikey': cleanKey,
-          'Authorization': 'Bearer $cleanKey',
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(uri, headers: SupabaseConfig.buildHeaders(cleanKey))
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         return SupabaseTestResult(

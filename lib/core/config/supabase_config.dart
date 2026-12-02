@@ -5,10 +5,13 @@ class SupabaseConfig extends ChangeNotifier {
   static final SupabaseConfig instance = SupabaseConfig._internal();
   SupabaseConfig._internal();
 
-  // Opsional: bisa diisi via --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
-  // atau langsung diset melalui menu Pengaturan -> Backend Cloud (Supabase) di aplikasi.
+  // Project URL & Publishable Key (AMAN untuk sisi client/mobile).
+  // JANGAN PERNAH menaruh sb_secret_* di aplikasi client!
   static const String _defaultUrl = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
-  static const String _defaultAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
+  static const String _defaultAnonKey = String.fromEnvironment(
+    'SUPABASE_ANON_KEY',
+    defaultValue: 'sb_publishable_7On8WI7WV50qVKf0ubo_BQ_1ynkQEGi',
+  );
 
   String _url = _defaultUrl;
   String _anonKey = _defaultAnonKey;
@@ -61,20 +64,37 @@ class SupabaseConfig extends ChangeNotifier {
     return base.replace(queryParameters: queryParameters);
   }
 
-  Map<String, String> headers({
+  /// Supabase Publishable Key (`sb_publishable_...`) dikirim di header `apikey` saja
+  /// (bukan JWT sehingga tidak dikirim sebagai `Authorization: Bearer`).
+  /// Legacy JWT anon key (`eyJ...`) dikirim di kedua header.
+  static Map<String, String> buildHeaders(
+    String key, {
     bool returnRepresentation = false,
     bool mergeDuplicates = false,
   }) {
+    final cleanKey = key.trim();
     final prefers = <String>[];
     if (returnRepresentation) prefers.add('return=representation');
     if (mergeDuplicates) prefers.add('resolution=merge-duplicates');
 
+    final isJwt = cleanKey.startsWith('eyJ') && cleanKey.split('.').length == 3;
+
     return {
-      'apikey': _anonKey,
-      'Authorization': 'Bearer $_anonKey',
+      'apikey': cleanKey,
+      if (isJwt) 'Authorization': 'Bearer $cleanKey',
       'Content-Type': 'application/json; charset=UTF-8',
       'Accept': 'application/json',
       if (prefers.isNotEmpty) 'Prefer': prefers.join(','),
     };
   }
+
+  Map<String, String> headers({
+    bool returnRepresentation = false,
+    bool mergeDuplicates = false,
+  }) =>
+      buildHeaders(
+        _anonKey,
+        returnRepresentation: returnRepresentation,
+        mergeDuplicates: mergeDuplicates,
+      );
 }
