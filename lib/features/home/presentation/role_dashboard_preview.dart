@@ -708,22 +708,25 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.roleQA.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              '${rel.repoName} · ${rel.versionTag}',
-                              style: GoogleFonts.inter(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.roleQA,
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppTheme.roleQA.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '${rel.repoName} · ${rel.versionTag}',
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.roleQA,
+                                ),
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Text(
                             'Siap Diuji',
                             style: GoogleFonts.inter(fontSize: 11, color: AppTheme.primaryMint),
@@ -755,9 +758,13 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
                               style: OutlinedButton.styleFrom(
                                 side: const BorderSide(color: AppTheme.sev1Critical),
                                 foregroundColor: AppTheme.sev1Critical,
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               ),
-                              child: const Text('Ada Bug (Tolak)'),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Ada Bug (Tolak)'),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -767,9 +774,13 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppTheme.roleQA,
                                 foregroundColor: const Color(0xFF0A0E17),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               ),
-                              child: const Text('Lolos Uji QA ✓', style: TextStyle(fontWeight: FontWeight.w700)),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text('Lolos Uji QA ✓', style: TextStyle(fontWeight: FontWeight.w700)),
+                              ),
                             ),
                           ),
                         ],
@@ -1007,18 +1018,27 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
         children: [
           Row(
             children: [
-              Text(
-                '${rel.repoName} ${rel.versionTag}',
-                style: GoogleFonts.jetBrainsMono(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: badgeColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
+              Expanded(
+                child: Text(
+                  '${rel.repoName} ${rel.versionTag}',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.jetBrainsMono(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
                 ),
-                child: Text(badgeLabel, style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w700, color: badgeColor)),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    badgeLabel,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w700, color: badgeColor),
+                  ),
+                ),
               ),
             ],
           ),
@@ -1086,28 +1106,37 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: ElevatedButton(
                       onPressed: sync.isSyncing ? null : _syncAndRefresh,
-                      icon: sync.isSyncing
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0A0E17)),
-                            )
-                          : const Icon(Icons.cloud_sync_rounded, size: 16),
-                      label: Text(sync.isSyncing ? 'Sinkron...' : 'Sinkron 2 Arah'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryMint,
                         foregroundColor: const Color(0xFF0A0E17),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         textStyle: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            sync.isSyncing
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0A0E17)),
+                                  )
+                                : const Icon(Icons.cloud_sync_rounded, size: 16),
+                            const SizedBox(width: 6),
+                            Text(sync.isSyncing ? 'Sinkron...' : 'Sinkron 2 Arah'),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: OutlinedButton(
                       onPressed: () async {
                         await BackgroundTaskService.instance.triggerImmediateSync();
                         await _refreshLocalData();
@@ -1118,14 +1147,23 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
                           ),
                         );
                       },
-                      icon: const Icon(Icons.sync_rounded, size: 16),
-                      label: const Text('Background Task'),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(color: AppTheme.border(context)),
                         foregroundColor: AppTheme.text(context),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         textStyle: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.sync_rounded, size: 16),
+                            SizedBox(width: 6),
+                            Text('Background Task'),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1401,7 +1439,15 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textSubtle(context))),
-        Text(value, style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text(context))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.text(context)),
+          ),
+        ),
       ],
     );
   }

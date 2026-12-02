@@ -90,13 +90,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           Container(width: 4, height: 13, color: AppTheme.primaryMint),
           const SizedBox(width: 8),
-          Text(
-            title,
-            style: GoogleFonts.jetBrainsMono(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: AppTheme.textSubtle(context),
+          Expanded(
+            child: Text(
+              title,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.jetBrainsMono(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: AppTheme.textSubtle(context),
+              ),
             ),
           ),
         ],
@@ -517,49 +520,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildNotificationPrefsCard(BuildContext context, SettingsService settings) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.surface(context),
+    return Material(
+      color: AppTheme.surface(context),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.border(context)),
+        side: BorderSide(color: AppTheme.border(context)),
       ),
-      child: Column(
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.volume_up_rounded, color: AppTheme.primaryMint, size: 20),
-            title: Text(
-              'Bunyi Notifikasi Tim',
-              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Column(
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.volume_up_rounded, color: AppTheme.primaryMint, size: 20),
+              title: Text(
+                'Bunyi Notifikasi Tim',
+                style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+              ),
+              subtitle: Text(
+                'Putar suara saat ada tugas baru atau approval rilis',
+                style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
+              ),
+              value: settings.soundEnabled,
+              activeThumbColor: AppTheme.primaryMint,
+              activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
+              onChanged: (val) => settings.setSoundEnabled(val),
             ),
-            subtitle: Text(
-              'Putar suara saat ada tugas baru atau approval rilis',
-              style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
+            Divider(color: AppTheme.border(context), height: 1),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.vibration_rounded, color: AppTheme.primaryMint, size: 20),
+              title: Text(
+                'Getaran Alarm & Scheduler',
+                style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+              ),
+              subtitle: Text(
+                'Getarkan perangkat saat alarm jadwal kerja tiba',
+                style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
+              ),
+              value: settings.vibrationEnabled,
+              activeThumbColor: AppTheme.primaryMint,
+              activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
+              onChanged: (val) => settings.setVibrationEnabled(val),
             ),
-            value: settings.soundEnabled,
-            activeThumbColor: AppTheme.primaryMint,
-            activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
-            onChanged: (val) => settings.setSoundEnabled(val),
-          ),
-          Divider(color: AppTheme.border(context), height: 1),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.vibration_rounded, color: AppTheme.primaryMint, size: 20),
-            title: Text(
-              'Getaran Alarm & Scheduler',
-              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
-            ),
-            subtitle: Text(
-              'Getarkan perangkat saat alarm jadwal kerja tiba',
-              style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textSubtle(context)),
-            ),
-            value: settings.vibrationEnabled,
-            activeThumbColor: AppTheme.primaryMint,
-            activeTrackColor: AppTheme.primaryMint.withValues(alpha: 0.3),
-            onChanged: (val) => settings.setVibrationEnabled(val),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -721,15 +727,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               const Icon(Icons.storage_rounded, color: AppTheme.primaryMint, size: 20),
               const SizedBox(width: 10),
-              Text(
-                'devops_management.db (v2)',
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.text(context),
+              Expanded(
+                child: Text(
+                  'devops_management.db (v2)',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.text(context),
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
@@ -787,12 +796,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               const Icon(Icons.rocket_launch_rounded, color: AppTheme.primaryMint, size: 20),
               const SizedBox(width: 10),
-              Text(
-                'DevOps Management Mobile App',
-                style: GoogleFonts.inter(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.text(context),
+              Expanded(
+                child: Text(
+                  'DevOps Management Mobile App',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.text(context),
+                  ),
                 ),
               ),
             ],
@@ -820,7 +832,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label, style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMutedColor(context))),
-        Text(value, style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.text(context))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.text(context)),
+          ),
+        ),
       ],
     );
   }

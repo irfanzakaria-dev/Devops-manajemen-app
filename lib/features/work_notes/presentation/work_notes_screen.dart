@@ -361,22 +361,27 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceElevated(context),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.alt_route_rounded, size: 12, color: AppTheme.primaryMint),
-                    const SizedBox(width: 4),
-                    Text(
-                      note.gitBranch,
-                      style: GoogleFonts.jetBrainsMono(fontSize: 10, color: AppTheme.text(context)),
-                    ),
-                  ],
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated(context),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.alt_route_rounded, size: 12, color: AppTheme.primaryMint),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          note.gitBranch,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.jetBrainsMono(fontSize: 10, color: AppTheme.text(context)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -546,15 +551,17 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          isEditing ? 'Edit Catatan Kerja' : 'Tambah Catatan Kerja Baru',
-                          style: GoogleFonts.inter(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.text(modalContext),
+                        Expanded(
+                          child: Text(
+                            isEditing ? 'Edit Catatan Kerja' : 'Tambah Catatan Kerja Baru',
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.text(modalContext),
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         IconButton(
                           icon: Icon(Icons.close_rounded, size: 20, color: AppTheme.textSubtle(modalContext)),
                           onPressed: () => Navigator.pop(modalContext),
@@ -652,12 +659,15 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
                                 ),
                               ),
                               child: Center(
-                                child: Text(
-                                  p,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 11,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? const Color(0xFF0A0E17) : AppTheme.text(modalContext),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    p,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                      color: isSelected ? const Color(0xFF0A0E17) : AppTheme.text(modalContext),
+                                    ),
                                   ),
                                 ),
                               ),

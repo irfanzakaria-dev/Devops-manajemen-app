@@ -192,15 +192,17 @@ class _RemindersScreenState extends State<RemindersScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'Tambah Pengingat / Alarm Baru',
-                          style: GoogleFonts.inter(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.text(modalContext),
+                        Expanded(
+                          child: Text(
+                            'Tambah Pengingat / Alarm Baru',
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.text(modalContext),
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         IconButton(
                           icon: Icon(Icons.close_rounded, size: 20, color: AppTheme.textSubtle(modalContext)),
                           onPressed: () => Navigator.pop(modalContext),
@@ -429,13 +431,16 @@ class _RemindersScreenState extends State<RemindersScreen> {
                     children: [
                       Container(width: 4, height: 14, color: AppTheme.primaryMint),
                       const SizedBox(width: 8),
-                      Text(
-                        'DAFTAR ALARM & JADWAL HARIAN',
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          color: AppTheme.textSubtle(context),
+                      Expanded(
+                        child: Text(
+                          'DAFTAR ALARM & JADWAL HARIAN',
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                            color: AppTheme.textSubtle(context),
+                          ),
                         ),
                       ),
                     ],
@@ -537,21 +542,27 @@ class _RemindersScreenState extends State<RemindersScreen> {
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surfaceElevated(context),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  reminder.category,
-                                  style: GoogleFonts.inter(fontSize: 10, color: AppTheme.textSubtle(context)),
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceElevated(context),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    reminder.category,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(fontSize: 10, color: AppTheme.textSubtle(context)),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                '📅 ${reminder.daysSummary}',
-                                style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMutedColor(context)),
+                              Expanded(
+                                child: Text(
+                                  '📅 ${reminder.daysSummary}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMutedColor(context)),
+                                ),
                               ),
                             ],
                           ),

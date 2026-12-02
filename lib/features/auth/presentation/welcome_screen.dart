@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../../core/theme/app_theme.dart';
 import 'github_auth_screen.dart';
 import 'role_selection_screen.dart';
@@ -15,9 +16,14 @@ class WelcomeScreen extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 20.0,
+              ),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 40,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -83,10 +89,15 @@ class WelcomeScreen extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: AppTheme.surface(context),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppTheme.border(context), width: 1.2),
+                            border: Border.all(
+                              color: AppTheme.border(context),
+                              width: 1.2,
+                            ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: AppTheme.isDark(context) ? 0.4 : 0.08),
+                                color: Colors.black.withValues(
+                                  alpha: AppTheme.isDark(context) ? 0.4 : 0.08,
+                                ),
                                 blurRadius: 20,
                                 offset: const Offset(0, 10),
                               ),
@@ -120,7 +131,8 @@ class WelcomeScreen extends StatelessWidget {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (context) => const GitHubAuthScreen(),
+                                        builder: (context) =>
+                                            const GitHubAuthScreen(),
                                       ),
                                     );
                                   },
@@ -136,12 +148,16 @@ class WelcomeScreen extends StatelessWidget {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       const Icon(Icons.code_rounded, size: 20),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        'Masuk dengan GitHub Token',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Masuk dengan GitHub Token',
+                                          overflow: TextOverflow.ellipsis,
+                                          maxLines: 1,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -160,7 +176,10 @@ class WelcomeScreen extends StatelessWidget {
                                 context,
                                 label: 'Continue with Google (Staging)',
                                 icon: Icons.g_mobiledata_rounded,
-                                onTap: () => _showComingSoon(context, 'Google Workspace'),
+                                onTap: () => _showComingSoon(
+                                  context,
+                                  'Google Workspace',
+                                ),
                               ),
                             ],
                           ),
@@ -168,23 +187,36 @@ class WelcomeScreen extends StatelessWidget {
                         const SizedBox(height: 16),
                         // Fallback Demo Mode
                         Center(
-                          child: TextButton.icon(
+                          child: TextButton(
                             onPressed: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => const RoleSelectionScreen(isDirectDemo: true),
+                                  builder: (context) =>
+                                      const RoleSelectionScreen(
+                                        isDirectDemo: true,
+                                      ),
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.flash_on_rounded, size: 16, color: AppTheme.primaryMint),
-                            label: Text(
-                              'Mode Demo Cepat (Tanpa Token GitHub)',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.primaryMint,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.flash_on_rounded, size: 16, color: AppTheme.primaryMint),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Mode Demo Cepat (Tanpa Token GitHub)',
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primaryMint,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -235,13 +267,17 @@ class WelcomeScreen extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 18, color: AppTheme.textSubtle(context)),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.text(context),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.text(context),
+                ),
               ),
             ),
           ],

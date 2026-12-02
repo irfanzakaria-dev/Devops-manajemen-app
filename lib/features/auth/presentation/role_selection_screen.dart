@@ -182,11 +182,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                           height: 22,
                           child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF0A0E17)),
                         )
-                      : Text(
-                          'Masuk Workspace sebagai ${_selectedRole.title} →',
-                          style: GoogleFonts.inter(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Masuk Workspace sebagai ${_selectedRole.title} →',
+                            style: GoogleFonts.inter(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                 ),

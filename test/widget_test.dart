@@ -1,12 +1,30 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:devops_management/main.dart';
+import 'package:devops_management/core/theme/app_theme.dart';
+import 'package:devops_management/features/auth/models/user_session.dart';
+import 'package:devops_management/features/auth/presentation/github_auth_screen.dart';
+import 'package:devops_management/features/auth/presentation/role_selection_screen.dart';
+import 'package:devops_management/features/settings/presentation/settings_screen.dart';
 import 'package:devops_management/features/work_notes/models/work_note.dart';
 import 'package:devops_management/features/releases/models/release_request.dart';
 
+Widget _wrapNarrow(Widget child) {
+  return MaterialApp(
+    theme: AppTheme.lightTheme,
+    darkTheme: AppTheme.darkTheme,
+    themeMode: ThemeMode.dark,
+    home: child,
+  );
+}
+
 void main() {
-  testWidgets('DevOpsManagementApp renders WelcomeScreen when unauthenticated', (WidgetTester tester) async {
+  testWidgets('WelcomeScreen renders without overflow on narrow 320x568 viewport', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(const DevOpsManagementApp());
     await tester.pumpAndSettle();
@@ -15,8 +33,45 @@ void main() {
     expect(find.text('Masuk dengan GitHub Token'), findsOneWidget);
   });
 
+  testWidgets('GitHubAuthScreen renders without overflow on narrow 320x568 viewport', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_wrapNarrow(const GitHubAuthScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GitHub Live API Auth'), findsOneWidget);
+  });
+
+  testWidgets('RoleSelectionScreen renders without overflow on narrow 320x568 viewport', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_wrapNarrow(const RoleSelectionScreen(isDirectDemo: true)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Peran DevOps Anda'), findsOneWidget);
+  });
+
+  testWidgets('SettingsScreen renders without overflow on narrow 320x568 viewport', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await UserSession.instance.init();
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_wrapNarrow(const SettingsScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pengaturan & Preferensi'), findsOneWidget);
+  });
+
   test('WorkNote Supabase & SQLite serialization works correctly', () {
-    final now = '2026-12-02T10:00:00Z';
+    const now = '2026-12-02T10:00:00Z';
     final note = WorkNote(
       workspace: 'acme-platform',
       title: 'Implement Supabase sync',
@@ -43,7 +98,7 @@ void main() {
   });
 
   test('ReleaseRequest Supabase serialization works correctly', () {
-    final now = '2026-12-02T10:00:00Z';
+    const now = '2026-12-02T10:00:00Z';
     final rel = ReleaseRequest(
       workspace: 'acme-platform',
       repoName: 'mobile-client',
