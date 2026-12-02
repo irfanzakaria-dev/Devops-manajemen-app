@@ -46,15 +46,20 @@ class _RoleDashboardPreviewState extends State<RoleDashboardPreview> {
   }
 
   Future<void> _refreshLocalData() async {
-    final workspace = UserSession.instance.workspace;
-    final notes = await DatabaseHelper.instance.getAllNotes(workspace: workspace);
-    final releases = await DatabaseHelper.instance.getReleases(workspace: workspace);
-    if (!mounted) return;
-    setState(() {
-      _notes = notes;
-      _releases = releases;
-      _isLoadingData = false;
-    });
+    try {
+      final workspace = UserSession.instance.workspace;
+      final notes = await DatabaseHelper.instance.getAllNotes(workspace: workspace);
+      final releases = await DatabaseHelper.instance.getReleases(workspace: workspace);
+      if (!mounted) return;
+      setState(() {
+        _notes = notes;
+        _releases = releases;
+        _isLoadingData = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingData = false);
+    }
   }
 
   Future<void> _syncAndRefresh() async {

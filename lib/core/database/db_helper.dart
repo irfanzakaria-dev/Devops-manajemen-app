@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart' as sqf;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../features/work_notes/models/work_note.dart';
 import '../../features/releases/models/release_request.dart';
@@ -8,26 +11,31 @@ import '../../features/reminders/models/reminder_item.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
-  static Database? _database;
+  static sqf.Database? _database;
+
+  static const String _webNotesKey = 'web_cache_work_notes_v2';
+  static const String _webReleasesKey = 'web_cache_releases_v2';
+  static const String _webRemindersKey = 'web_cache_reminders_v2';
+  static const String _webSeededKey = 'web_cache_seeded_v2';
 
   DatabaseHelper._internal();
 
-  Future<Database> get database async {
+  Future<sqf.Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDatabase();
     return _database!;
   }
 
-  Future<Database> _initDatabase() async {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
+  Future<sqf.Database> _initDatabase() async {
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
+      sqf.databaseFactory = databaseFactoryFfi;
     }
 
-    final dbPath = await getDatabasesPath();
+    final dbPath = await sqf.getDatabasesPath();
     final path = join(dbPath, 'devops_management.db');
 
-    return await openDatabase(
+    return await sqf.openDatabase(
       path,
       version: 2,
       onCreate: _onCreate,
@@ -35,7 +43,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<void> _onCreate(Database db, int version) async {
+  Future<void> _onCreate(sqf.Database db, int version) async {
     await db.execute('''
       CREATE TABLE work_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,7 +68,7 @@ class DatabaseHelper {
     await _seedInitialData(db);
   }
 
-  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+  Future<void> _onUpgrade(sqf.Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await _addColumnIfMissing(db, 'work_notes', 'remote_id TEXT');
       await _addColumnIfMissing(db, 'work_notes', "workspace TEXT NOT NULL DEFAULT 'acme-platform'");
@@ -74,7 +82,7 @@ class DatabaseHelper {
     }
   }
 
-  Future<void> _addColumnIfMissing(Database db, String table, String columnDef) async {
+  Future<void> _addColumnIfMissing(sqf.Database db, String table, String columnDef) async {
     try {
       await db.execute('ALTER TABLE $table ADD COLUMN $columnDef');
     } catch (_) {
@@ -82,7 +90,7 @@ class DatabaseHelper {
     }
   }
 
-  Future<void> _createReleaseAndReminderTables(Database db) async {
+  Future<void> _createReleaseAndReminderTables(sqf.Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS release_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -117,11 +125,11 @@ class DatabaseHelper {
     ''');
   }
 
-  Future<void> _seedInitialData(Database db) async {
+  List<WorkNote> _defaultSampleNotes({String workspace = 'acme-platform'}) {
     final now = DateTime.now();
-    final sampleNotes = [
+    return [
       WorkNote(
-        workspace: 'acme-platform',
+        workspace: workspace,
         title: 'Membuat Form Login & Validasi Token GitHub',
         description: 'Autentikasi berbasis GitHub Personal Access Token dan pemilihan peran tim IT.',
         category: 'Fitur Baru',
@@ -133,7 +141,7 @@ class DatabaseHelper {
         createdAt: now.subtract(const Duration(hours: 3)).toIso8601String(),
       ),
       WorkNote(
-        workspace: 'acme-platform',
+        workspace: workspace,
         title: 'Integrasi Database SQLite Lokal (Offline-First)',
         description: 'Menyimpan catatan kerja dan aktivitas tim langsung di memori perangkat.',
         category: 'DevOps & Server',
@@ -145,7 +153,7 @@ class DatabaseHelper {
         createdAt: now.subtract(const Duration(hours: 1)).toIso8601String(),
       ),
       WorkNote(
-        workspace: 'acme-platform',
+        workspace: workspace,
         title: 'Uji Coba Pengujian Fitur Offline & Online Sync',
         description: 'Pastikan data tetap aman saat offline dan tersinkron saat terhubung Supabase.',
         category: 'Pengujian',
@@ -157,7 +165,7 @@ class DatabaseHelper {
         createdAt: now.subtract(const Duration(minutes: 30)).toIso8601String(),
       ),
       WorkNote(
-        workspace: 'acme-platform',
+        workspace: workspace,
         title: 'Persetujuan Rilis Aplikasi Versi v1.2.0',
         description: 'Meninjau checklist pengujian dari QA sebelum aplikasi dirilis ke produksi.',
         category: 'DevOps & Server',
@@ -169,86 +177,126 @@ class DatabaseHelper {
         createdAt: now.toIso8601String(),
       ),
     ];
+  }
 
-    for (final note in sampleNotes) {
+  List<ReleaseRequest> _defaultSampleReleases({String workspace = 'acme-platform'}) {
+    final now = DateTime.now().toIso8601String();
+    return [
+      ReleaseRequest(
+        workspace: workspace,
+        repoName: 'devops-api',
+        versionTag: 'v1.2.0',
+        title: 'Rilis Sinkronisasi Cloud & Auth GitHub',
+        description: 'Integrasi backend Supabase + validasi token GitHub + mode gelap/terang.',
+        submittedBy: 'Sarah Chen (Developer)',
+        status: 'qa_passed',
+        qaBy: 'Raka Pratama (QA)',
+        qaNotes: 'Semua pengujian autentikasi, SQLite, dan notifikasi berjalan normal.',
+        createdAt: now,
+      ),
+      ReleaseRequest(
+        workspace: workspace,
+        repoName: 'mobile-client',
+        versionTag: 'v1.2.1-rc1',
+        title: 'Perbaikan Background Task WorkManager',
+        description: 'Menambahkan sinkronisasi berkala di latar belakang.',
+        submittedBy: 'Sarah Chen (Developer)',
+        status: 'pending_qa',
+        createdAt: now,
+      ),
+    ];
+  }
+
+  List<ReminderItem> _defaultSampleReminders() {
+    return [
+      ReminderItem(
+        id: 101,
+        title: 'Daily Standup Meeting Tim IT',
+        description: 'Sinkronisasi progres harian antar Developer, QA, dan Lead.',
+        hour: 9,
+        minute: 0,
+        isEnabled: true,
+        category: 'Standup',
+        daysSummary: 'Senin - Jumat',
+      ),
+      ReminderItem(
+        id: 102,
+        title: 'Jadwal Pengujian & Verifikasi QA',
+        description: 'Memeriksa build staging dan menandatangani sign-off rilis.',
+        hour: 15,
+        minute: 30,
+        isEnabled: true,
+        category: 'Pengujian QA',
+        daysSummary: 'Senin - Jumat',
+      ),
+      ReminderItem(
+        id: 103,
+        title: 'Pengingat Isi Catatan Kerja Harian',
+        description: 'Perbarui tugas koding hari ini ke dalam database SQLite.',
+        hour: 17,
+        minute: 0,
+        isEnabled: true,
+        category: 'Catatan Kerja',
+        daysSummary: 'Senin - Jumat',
+      ),
+    ];
+  }
+
+  Future<void> _seedInitialData(sqf.Database db) async {
+    for (final note in _defaultSampleNotes()) {
       await db.insert('work_notes', note.toMap());
     }
-
     await _seedDefaultReleasesAndRemindersIfEmpty(db);
   }
 
-  Future<void> _seedDefaultReleasesAndRemindersIfEmpty(Database db) async {
+  Future<void> _seedDefaultReleasesAndRemindersIfEmpty(sqf.Database db) async {
     final existingReleases = await db.query('release_requests', limit: 1);
     if (existingReleases.isEmpty) {
-      final now = DateTime.now().toIso8601String();
-      await db.insert(
-        'release_requests',
-        ReleaseRequest(
-          workspace: 'acme-platform',
-          repoName: 'devops-api',
-          versionTag: 'v1.2.0',
-          title: 'Rilis Sinkronisasi Cloud & Auth GitHub',
-          description: 'Integrasi backend Supabase + validasi token GitHub + mode gelap/terang.',
-          submittedBy: 'Sarah Chen (Developer)',
-          status: 'qa_passed',
-          qaBy: 'Raka Pratama (QA)',
-          qaNotes: 'Semua pengujian autentikasi, SQLite, dan notifikasi berjalan normal.',
-          createdAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        'release_requests',
-        ReleaseRequest(
-          workspace: 'acme-platform',
-          repoName: 'mobile-client',
-          versionTag: 'v1.2.1-rc1',
-          title: 'Perbaikan Background Task WorkManager',
-          description: 'Menambahkan sinkronisasi berkala di latar belakang.',
-          submittedBy: 'Sarah Chen (Developer)',
-          status: 'pending_qa',
-          createdAt: now,
-        ).toMap(),
-      );
+      for (final rel in _defaultSampleReleases()) {
+        await db.insert('release_requests', rel.toMap());
+      }
     }
 
     final existingReminders = await db.query('reminders', limit: 1);
     if (existingReminders.isEmpty) {
-      final defaults = [
-        ReminderItem(
-          id: 101,
-          title: 'Daily Standup Meeting Tim IT',
-          description: 'Sinkronisasi progres harian antar Developer, QA, dan Lead.',
-          hour: 9,
-          minute: 0,
-          isEnabled: true,
-          category: 'Standup',
-          daysSummary: 'Senin - Jumat',
-        ),
-        ReminderItem(
-          id: 102,
-          title: 'Jadwal Pengujian & Verifikasi QA',
-          description: 'Memeriksa build staging dan menandatangani sign-off rilis.',
-          hour: 15,
-          minute: 30,
-          isEnabled: true,
-          category: 'Pengujian QA',
-          daysSummary: 'Senin - Jumat',
-        ),
-        ReminderItem(
-          id: 103,
-          title: 'Pengingat Isi Catatan Kerja Harian',
-          description: 'Perbarui tugas koding hari ini ke dalam database SQLite.',
-          hour: 17,
-          minute: 0,
-          isEnabled: true,
-          category: 'Catatan Kerja',
-          daysSummary: 'Senin - Jumat',
-        ),
-      ];
-      for (final item in defaults) {
+      for (final item in _defaultSampleReminders()) {
         await db.insert('reminders', item.toMap());
       }
     }
+  }
+
+  // ==========================================
+  // WEB FALLBACK STORAGE (SharedPreferences)
+  // ==========================================
+
+  Future<void> _ensureWebSeeded() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_webSeededKey) == true) return;
+
+    int noteId = 1;
+    final notes = _defaultSampleNotes().map((n) => n.copyWith(id: noteId++).toMap()).toList();
+    int relId = 1;
+    final releases = _defaultSampleReleases().map((r) => r.copyWith(id: relId++).toMap()).toList();
+    final reminders = _defaultSampleReminders().map((r) => r.toMap()).toList();
+
+    await prefs.setString(_webNotesKey, jsonEncode(notes));
+    await prefs.setString(_webReleasesKey, jsonEncode(releases));
+    await prefs.setString(_webRemindersKey, jsonEncode(reminders));
+    await prefs.setBool(_webSeededKey, true);
+  }
+
+  Future<List<Map<String, dynamic>>> _readWebList(String key) async {
+    await _ensureWebSeeded();
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return [];
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<void> _writeWebList(String key, List<Map<String, dynamic>> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, jsonEncode(items));
   }
 
   // ==========================================
@@ -256,6 +304,13 @@ class DatabaseHelper {
   // ==========================================
 
   Future<List<WorkNote>> getAllNotes({String? workspace}) async {
+    if (kIsWeb) {
+      final list = (await _readWebList(_webNotesKey)).map(WorkNote.fromMap).where((n) => !n.isDeleted);
+      final filtered = workspace != null ? list.where((n) => n.workspace == workspace).toList() : list.toList();
+      filtered.sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
+      return filtered;
+    }
+
     final db = await database;
     final maps = await db.query(
       'work_notes',
@@ -267,6 +322,11 @@ class DatabaseHelper {
   }
 
   Future<List<WorkNote>> getUnsyncedNotes({String? workspace}) async {
+    if (kIsWeb) {
+      final list = (await _readWebList(_webNotesKey)).map(WorkNote.fromMap).where((n) => !n.isSynced);
+      return workspace != null ? list.where((n) => n.workspace == workspace).toList() : list.toList();
+    }
+
     final db = await database;
     final maps = await db.query(
       'work_notes',
@@ -278,8 +338,18 @@ class DatabaseHelper {
   }
 
   Future<int> insertNote(WorkNote note) async {
-    final db = await database;
     final now = DateTime.now().toIso8601String();
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final nextId = items.isEmpty
+          ? 1
+          : items.map((e) => (e['id'] as int?) ?? 0).reduce((a, b) => a > b ? a : b) + 1;
+      items.add(note.copyWith(id: nextId, updatedAt: now, isSynced: false).toMap());
+      await _writeWebList(_webNotesKey, items);
+      return nextId;
+    }
+
+    final db = await database;
     return await db.insert(
       'work_notes',
       note.copyWith(updatedAt: now, isSynced: false).toMap(),
@@ -287,8 +357,17 @@ class DatabaseHelper {
   }
 
   Future<int> updateNote(WorkNote note) async {
-    final db = await database;
     final now = DateTime.now().toIso8601String();
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final idx = items.indexWhere((e) => e['id'] == note.id);
+      if (idx == -1) return 0;
+      items[idx] = note.copyWith(updatedAt: now, isSynced: false).toMap();
+      await _writeWebList(_webNotesKey, items);
+      return 1;
+    }
+
+    final db = await database;
     return await db.update(
       'work_notes',
       note.copyWith(updatedAt: now, isSynced: false).toMap(),
@@ -298,12 +377,24 @@ class DatabaseHelper {
   }
 
   Future<int> updateNoteStatus(int id, String newStatus) async {
+    final now = DateTime.now().toIso8601String();
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final idx = items.indexWhere((e) => e['id'] == id);
+      if (idx == -1) return 0;
+      items[idx]['status'] = newStatus;
+      items[idx]['updated_at'] = now;
+      items[idx]['is_synced'] = 0;
+      await _writeWebList(_webNotesKey, items);
+      return 1;
+    }
+
     final db = await database;
     return await db.update(
       'work_notes',
       {
         'status': newStatus,
-        'updated_at': DateTime.now().toIso8601String(),
+        'updated_at': now,
         'is_synced': 0,
       },
       where: 'id = ?',
@@ -312,17 +403,31 @@ class DatabaseHelper {
   }
 
   Future<int> deleteNote(int id) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final idx = items.indexWhere((e) => e['id'] == id);
+      if (idx == -1) return 0;
+      final remoteId = items[idx]['remote_id'] as String?;
+      if (remoteId == null || remoteId.isEmpty) {
+        items.removeAt(idx);
+      } else {
+        items[idx]['is_deleted'] = 1;
+        items[idx]['is_synced'] = 0;
+        items[idx]['updated_at'] = DateTime.now().toIso8601String();
+      }
+      await _writeWebList(_webNotesKey, items);
+      return 1;
+    }
+
     final db = await database;
     final existing = await db.query('work_notes', where: 'id = ?', whereArgs: [id], limit: 1);
     if (existing.isEmpty) return 0;
     final remoteId = existing.first['remote_id'] as String?;
 
-    // Jika belum pernah masuk Supabase, boleh langsung hapus permanen dari SQLite
     if (remoteId == null || remoteId.isEmpty) {
       return await db.delete('work_notes', where: 'id = ?', whereArgs: [id]);
     }
 
-    // Jika sudah ada di Supabase, tandai soft delete agar ikut terhapus di server saat sync
     return await db.update(
       'work_notes',
       {
@@ -336,6 +441,20 @@ class DatabaseHelper {
   }
 
   Future<void> markNoteSynced(int localId, String remoteId, {bool hardDeleteIfDeleted = true}) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final idx = items.indexWhere((e) => e['id'] == localId);
+      if (idx == -1) return;
+      if (hardDeleteIfDeleted && (items[idx]['is_deleted'] as int? ?? 0) == 1) {
+        items.removeAt(idx);
+      } else {
+        items[idx]['remote_id'] = remoteId;
+        items[idx]['is_synced'] = 1;
+      }
+      await _writeWebList(_webNotesKey, items);
+      return;
+    }
+
     final db = await database;
     if (hardDeleteIfDeleted) {
       final rows = await db.query('work_notes', where: 'id = ?', whereArgs: [localId], limit: 1);
@@ -354,6 +473,34 @@ class DatabaseHelper {
 
   Future<void> upsertWorkNoteFromRemote(WorkNote remoteNote) async {
     if (remoteNote.remoteId == null) return;
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      final idx = items.indexWhere((e) => e['remote_id'] == remoteNote.remoteId);
+      if (remoteNote.isDeleted) {
+        if (idx != -1) {
+          items.removeAt(idx);
+          await _writeWebList(_webNotesKey, items);
+        }
+        return;
+      }
+      if (idx == -1) {
+        final nextId = items.isEmpty
+            ? 1
+            : items.map((e) => (e['id'] as int?) ?? 0).reduce((a, b) => a > b ? a : b) + 1;
+        items.add(remoteNote.copyWith(id: nextId, isSynced: true).toMap());
+      } else {
+        final local = WorkNote.fromMap(items[idx]);
+        final remoteTime = DateTime.tryParse(remoteNote.updatedAt);
+        final localTime = DateTime.tryParse(local.updatedAt);
+        final remoteIsNewer = remoteTime != null && localTime != null && remoteTime.isAfter(localTime);
+        if (local.isSynced || remoteIsNewer) {
+          items[idx] = remoteNote.copyWith(id: local.id, isSynced: true).toMap();
+        }
+      }
+      await _writeWebList(_webNotesKey, items);
+      return;
+    }
+
     final db = await database;
     final existing = await db.query(
       'work_notes',
@@ -388,11 +535,39 @@ class DatabaseHelper {
     }
   }
 
+  Future<void> resetSampleNotes(String workspace) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webNotesKey);
+      items.removeWhere((e) => e['workspace'] == workspace);
+      int nextId = items.isEmpty
+          ? 1
+          : items.map((e) => (e['id'] as int?) ?? 0).reduce((a, b) => a > b ? a : b) + 1;
+      for (final note in _defaultSampleNotes(workspace: workspace)) {
+        items.add(note.copyWith(id: nextId++).toMap());
+      }
+      await _writeWebList(_webNotesKey, items);
+      return;
+    }
+
+    final db = await database;
+    await db.delete('work_notes', where: 'workspace = ?', whereArgs: [workspace]);
+    for (final note in _defaultSampleNotes(workspace: workspace)) {
+      await db.insert('work_notes', note.toMap());
+    }
+  }
+
   // ==========================================
   // CRUD RELEASE REQUESTS & SYNC
   // ==========================================
 
   Future<List<ReleaseRequest>> getReleases({String? workspace}) async {
+    if (kIsWeb) {
+      final list = (await _readWebList(_webReleasesKey)).map(ReleaseRequest.fromMap);
+      final filtered = workspace != null ? list.where((r) => r.workspace == workspace).toList() : list.toList();
+      filtered.sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
+      return filtered;
+    }
+
     final db = await database;
     final maps = await db.query(
       'release_requests',
@@ -404,6 +579,11 @@ class DatabaseHelper {
   }
 
   Future<List<ReleaseRequest>> getUnsyncedReleases({String? workspace}) async {
+    if (kIsWeb) {
+      final list = (await _readWebList(_webReleasesKey)).map(ReleaseRequest.fromMap).where((r) => !r.isSynced);
+      return workspace != null ? list.where((r) => r.workspace == workspace).toList() : list.toList();
+    }
+
     final db = await database;
     final maps = await db.query(
       'release_requests',
@@ -415,8 +595,18 @@ class DatabaseHelper {
   }
 
   Future<int> insertRelease(ReleaseRequest release) async {
-    final db = await database;
     final now = DateTime.now().toIso8601String();
+    if (kIsWeb) {
+      final items = await _readWebList(_webReleasesKey);
+      final nextId = items.isEmpty
+          ? 1
+          : items.map((e) => (e['id'] as int?) ?? 0).reduce((a, b) => a > b ? a : b) + 1;
+      items.add(release.copyWith(id: nextId, updatedAt: now, isSynced: false).toMap());
+      await _writeWebList(_webReleasesKey, items);
+      return nextId;
+    }
+
+    final db = await database;
     return await db.insert(
       'release_requests',
       release.copyWith(updatedAt: now, isSynced: false).toMap(),
@@ -430,10 +620,25 @@ class DatabaseHelper {
     String? qaBy,
     String? approvedBy,
   }) async {
+    final now = DateTime.now().toIso8601String();
+    if (kIsWeb) {
+      final items = await _readWebList(_webReleasesKey);
+      final idx = items.indexWhere((e) => e['id'] == id);
+      if (idx == -1) return 0;
+      items[idx]['status'] = status;
+      items[idx]['updated_at'] = now;
+      items[idx]['is_synced'] = 0;
+      if (qaNotes != null) items[idx]['qa_notes'] = qaNotes;
+      if (qaBy != null) items[idx]['qa_by'] = qaBy;
+      if (approvedBy != null) items[idx]['approved_by'] = approvedBy;
+      await _writeWebList(_webReleasesKey, items);
+      return 1;
+    }
+
     final db = await database;
     final data = <String, dynamic>{
       'status': status,
-      'updated_at': DateTime.now().toIso8601String(),
+      'updated_at': now,
       'is_synced': 0,
     };
     if (qaNotes != null) data['qa_notes'] = qaNotes;
@@ -449,6 +654,16 @@ class DatabaseHelper {
   }
 
   Future<void> markReleaseSynced(int localId, String remoteId) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webReleasesKey);
+      final idx = items.indexWhere((e) => e['id'] == localId);
+      if (idx == -1) return;
+      items[idx]['remote_id'] = remoteId;
+      items[idx]['is_synced'] = 1;
+      await _writeWebList(_webReleasesKey, items);
+      return;
+    }
+
     final db = await database;
     await db.update(
       'release_requests',
@@ -460,6 +675,27 @@ class DatabaseHelper {
 
   Future<void> upsertReleaseFromRemote(ReleaseRequest remoteRelease) async {
     if (remoteRelease.remoteId == null) return;
+    if (kIsWeb) {
+      final items = await _readWebList(_webReleasesKey);
+      final idx = items.indexWhere((e) => e['remote_id'] == remoteRelease.remoteId);
+      if (idx == -1) {
+        final nextId = items.isEmpty
+            ? 1
+            : items.map((e) => (e['id'] as int?) ?? 0).reduce((a, b) => a > b ? a : b) + 1;
+        items.add(remoteRelease.copyWith(id: nextId, isSynced: true).toMap());
+      } else {
+        final local = ReleaseRequest.fromMap(items[idx]);
+        final remoteTime = DateTime.tryParse(remoteRelease.updatedAt);
+        final localTime = DateTime.tryParse(local.updatedAt);
+        final remoteIsNewer = remoteTime != null && localTime != null && remoteTime.isAfter(localTime);
+        if (local.isSynced || remoteIsNewer) {
+          items[idx] = remoteRelease.copyWith(id: local.id, isSynced: true).toMap();
+        }
+      }
+      await _writeWebList(_webReleasesKey, items);
+      return;
+    }
+
     final db = await database;
     final existing = await db.query(
       'release_requests',
@@ -488,25 +724,50 @@ class DatabaseHelper {
   }
 
   // ==========================================
-  // CRUD REMINDERS (PERSISTENT IN SQLITE)
+  // CRUD REMINDERS (PERSISTENT IN SQLITE / WEB)
   // ==========================================
 
   Future<List<ReminderItem>> getReminders() async {
+    if (kIsWeb) {
+      final list = (await _readWebList(_webRemindersKey)).map(ReminderItem.fromMap).toList();
+      list.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
+      return list;
+    }
+
     final db = await database;
     final maps = await db.query('reminders', orderBy: 'hour ASC, minute ASC');
     return maps.map(ReminderItem.fromMap).toList();
   }
 
   Future<void> upsertReminder(ReminderItem item) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webRemindersKey);
+      final idx = items.indexWhere((e) => e['id'] == item.id);
+      if (idx == -1) {
+        items.add(item.toMap());
+      } else {
+        items[idx] = item.toMap();
+      }
+      await _writeWebList(_webRemindersKey, items);
+      return;
+    }
+
     final db = await database;
     await db.insert(
       'reminders',
       item.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+      conflictAlgorithm: sqf.ConflictAlgorithm.replace,
     );
   }
 
   Future<void> deleteReminder(int id) async {
+    if (kIsWeb) {
+      final items = await _readWebList(_webRemindersKey);
+      items.removeWhere((e) => e['id'] == id);
+      await _writeWebList(_webRemindersKey, items);
+      return;
+    }
+
     final db = await database;
     await db.delete('reminders', where: 'id = ?', whereArgs: [id]);
   }

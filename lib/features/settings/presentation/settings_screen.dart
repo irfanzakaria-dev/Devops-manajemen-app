@@ -846,33 +846,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _resetSampleData(BuildContext context) async {
-    final db = await DatabaseHelper.instance.database;
     final workspace = UserSession.instance.workspace;
-    await db.delete('work_notes', where: 'workspace = ?', whereArgs: [workspace]);
-    final sampleNotes = [
-      'Membuat Form Login & Validasi Token GitHub',
-      'Integrasi Database SQLite Lokal (Offline-First)',
-      'Uji Coba Pengujian Fitur Offline & Online Sync',
-      'Persetujuan Rilis Aplikasi Versi v1.2.0',
-    ];
-
-    for (int i = 0; i < sampleNotes.length; i++) {
-      await db.insert('work_notes', {
-        'workspace': workspace,
-        'title': sampleNotes[i],
-        'description': 'Contoh data tugas otomatis hasil reset sistem.',
-        'category': i == 0 ? 'Fitur Baru' : i == 1 ? 'DevOps & Server' : i == 2 ? 'Pengujian' : 'DevOps & Server',
-        'assigned_role': i == 0 || i == 1 ? 'developer' : i == 2 ? 'qa' : 'lead',
-        'author_name': 'Tim IT',
-        'status': i == 0 ? 'done' : i == 1 ? 'in_progress' : i == 2 ? 'ready_for_qa' : 'todo',
-        'priority': i == 1 ? 'Kritis' : 'Tinggi',
-        'git_branch': 'feature/sample-task-$i',
-        'created_at': DateTime.now().toIso8601String(),
-        'updated_at': DateTime.now().toIso8601String(),
-        'is_synced': 0,
-        'is_deleted': 0,
-      });
-    }
+    await DatabaseHelper.instance.resetSampleNotes(workspace);
 
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

@@ -38,15 +38,20 @@ class _WorkNotesScreenState extends State<WorkNotesScreen> {
   }
 
   Future<void> _loadNotes({bool showSpinner = true}) async {
-    if (showSpinner) setState(() => _isLoading = true);
-    final data = await DatabaseHelper.instance.getAllNotes(
-      workspace: UserSession.instance.workspace,
-    );
-    if (!mounted) return;
-    setState(() {
-      _notes = data;
-      _isLoading = false;
-    });
+    if (showSpinner && mounted) setState(() => _isLoading = true);
+    try {
+      final data = await DatabaseHelper.instance.getAllNotes(
+        workspace: UserSession.instance.workspace,
+      );
+      if (!mounted) return;
+      setState(() {
+        _notes = data;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   List<WorkNote> get _filteredNotes {

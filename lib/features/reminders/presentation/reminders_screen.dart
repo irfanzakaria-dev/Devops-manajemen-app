@@ -23,15 +23,20 @@ class _RemindersScreenState extends State<RemindersScreen> {
   }
 
   Future<void> _initAlarms() async {
-    await NotificationService.instance.init();
-    await NotificationService.instance.requestPermissions();
-    final items = await DatabaseHelper.instance.getReminders();
-    if (!mounted) return;
-    setState(() {
-      _reminders = items;
-      _isLoading = false;
-    });
-    _rescheduleAllActiveAlarms();
+    try {
+      await NotificationService.instance.init();
+      await NotificationService.instance.requestPermissions();
+      final items = await DatabaseHelper.instance.getReminders();
+      if (!mounted) return;
+      setState(() {
+        _reminders = items;
+        _isLoading = false;
+      });
+      _rescheduleAllActiveAlarms();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   void _rescheduleAllActiveAlarms() {
